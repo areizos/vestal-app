@@ -25,7 +25,7 @@
     N8N_CONFIG_URL: 'https://n8n-t5ly.srv2030958.hstgr.cloud/webhook/vestal-app-config',            // .../webhook/portal-config         (workspace details, checks the session)
     N8N_CHAT_URL: 'https://n8n-t5ly.srv2030958.hstgr.cloud/webhook/vestal-app-router',              // .../webhook/portal-router         (chat messages)
     N8N_PUSH_REGISTER_URL: 'https://n8n-t5ly.srv2030958.hstgr.cloud/webhook/vestal-app-push-register',     // .../webhook/portal-push-register  (phone notifications; optional)
-    VAPID_PUBLIC_KEY: ''   /* TODO: Vestal's own public key from vapid-keygen.html */,          // the PUBLIC key only. Never paste the private key anywhere in this folder.
+    VAPID_PUBLIC_KEY: 'BHB-m0VJrrT1SXSj2mo1PJsmT1Tr_zfMAl_Ivnffa-MV-rhnmFIHsAZ6RMfq7qSiQgibXtfWQr89l3PB7vLfiGQ',          // the PUBLIC key only. Never paste the private key anywhere in this folder.
 
     // --- Legal pages shown in the footer ---
     LEGAL_URL: ''   /* TODO: Vestal legal page */,

@@ -6,7 +6,7 @@
    3) opens/focuses the app when a notification is tapped.
    It NEVER caches anything from n8n or other sites.
    ===================================================================== */
-const CACHE = 'vestal-app-v1';   // bump the number when you change any file below
+const CACHE = 'vestal-app-v2';   // bump the number when you change any file below
 const SHELL = [
   './', './index.html', './styles.css?v=13', './app.js?v=22', './manifest.json',
   './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png'

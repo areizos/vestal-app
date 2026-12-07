@@ -167,10 +167,9 @@
   const S = {};
   const LANG_KEY = 'vestal.app.lang';
   function detectLang() {
-    let l = '';
-    try { l = localStorage.getItem(LANG_KEY) || ''; } catch (e) {}
-    if (l === 'es' || l === 'en') return l;
-    return /^en/i.test(navigator.language || '') ? 'en' : 'es';
+    // Spanish only (Alex, 7 Dec): ignore phone language and any saved choice.
+    try { localStorage.removeItem(LANG_KEY); } catch (e) {}
+    return 'es';
   }
   let lang = detectLang();
   function loadStrings() {
@@ -957,6 +956,9 @@
   }
 
   function updateLangButtons() {
+    // Spanish only: hide every language switch.
+    document.querySelectorAll('[data-lang-toggle]').forEach((b) => { b.hidden = true; });
+    const li0 = $('langItem'); if (li0) li0.hidden = true;
     document.querySelectorAll('[data-lang-toggle]').forEach((b) => { b.textContent = lang === 'en' ? 'ES' : 'EN'; });
     const li = $('langItem'); if (li) li.textContent = lang === 'en' ? 'Español' : 'English';
   }

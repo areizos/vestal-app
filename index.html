@@ -48,7 +48,7 @@
     <!-- ============ Login: step 1 (email) and step 2 (6-digit code) ============ -->
     <section class="login" id="loginView" hidden>
       <div class="login__card">
-        <button class="lang-btn lang-btn--login" type="button" data-lang-toggle aria-label="Language / Idioma">EN</button>
+        <button class="lang-btn lang-btn--login" type="button" data-lang-toggle aria-label="Idioma" hidden>EN</button>
         <div class="brand brand--large">
           <span class="brand__mark" data-brand-mark>p</span>
           <span class="brand__name" data-brand-name>Vestal</span>
@@ -123,7 +123,7 @@
               <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M12 3v2.2M12 18.8V21M4.6 7.5l1.9 1.1M17.5 15.4l1.9 1.1M4.6 16.5l1.9-1.1M17.5 8.6l1.9-1.1" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
             </button>
             <dialog class="menu__list" id="menuList" role="menu">
-              <button class="menu__item" id="langItem" type="button" role="menuitem">English</button>
+              <button class="menu__item" id="langItem" type="button" role="menuitem" hidden>English</button>
               <button class="menu__item" id="infoBtn" type="button" role="menuitem" data-i18n="infoLabel">Información legal</button>
               <button class="menu__item" id="clearBtn" type="button" role="menuitem" data-i18n="clearChat">Limpiar chat</button>
               <button class="menu__item menu__item--exit" id="logoutBtn" type="button" role="menuitem" data-i18n="logout">Cerrar sesión</button>

@@ -1,0 +1,1089 @@
+/* =====================================================================
+   Asistente Vestal: app logic (copied from pleko-app) (v2, passwordless email-code login)
+   Vanilla JavaScript, no build step. Works on any static host.
+
+   Security model in one paragraph: this file is public, so it holds NO
+   secrets. The client types their email, n8n emails a 6-digit code,
+   n8n checks it and hands back a session token. Every later call sends
+   that token and n8n decides who the user is. The browser never says
+   "I am client X": n8n works that out from the token.
+   ===================================================================== */
+(() => {
+  'use strict';
+
+  /* ===================================================================
+     1. SETTINGS: the only block you normally need to edit
+     =================================================================== */
+  const CONFIG = {
+    // --- Brand ---
+    BRAND_NAME: 'Vestal',
+    BRAND_LOGO_URL: 'icons/pleko-logo.png',   // wordmark image shown in the header and login. Empty = first letter of the brand name in a square
+
+    // --- n8n connection: paste the PRODUCTION URL of each webhook, keep the quotes ---
+    N8N_AUTH_REQUEST_URL: 'https://n8n-t5ly.srv2030958.hstgr.cloud/webhook/vestal-app-auth-request',      // .../webhook/portal-auth-request   (email in, code sent)
+    N8N_AUTH_VERIFY_URL: 'https://n8n-t5ly.srv2030958.hstgr.cloud/webhook/vestal-app-auth-verify',       // .../webhook/portal-auth-verify    (email + code in, session token out)
+    N8N_CONFIG_URL: 'https://n8n-t5ly.srv2030958.hstgr.cloud/webhook/vestal-app-config',            // .../webhook/portal-config         (workspace details, checks the session)
+    N8N_CHAT_URL: 'https://n8n-t5ly.srv2030958.hstgr.cloud/webhook/vestal-app-router',              // .../webhook/portal-router         (chat messages)
+    N8N_PUSH_REGISTER_URL: 'https://n8n-t5ly.srv2030958.hstgr.cloud/webhook/vestal-app-push-register',     // .../webhook/portal-push-register  (phone notifications; optional)
+    VAPID_PUBLIC_KEY: ''   /* TODO: Vestal's own public key from vapid-keygen.html */,          // the PUBLIC key only. Never paste the private key anywhere in this folder.
+
+    // --- Legal pages shown in the footer ---
+    LEGAL_URL: ''   /* TODO: Vestal legal page */,
+    PRIVACY_URL: ''   /* TODO */,
+    LEGAL_URL_EN: '',
+    PRIVACY_URL_EN: '',
+
+    // --- Behaviour ---
+    REQUEST_TIMEOUT_MS: 60000,     // how long to wait for n8n before showing "Reintentar"
+    OTP_COOLDOWN_SECONDS: 60,      // wait before "Reenviar código" is enabled
+    MAX_HISTORY: 200,              // messages kept per user on this device
+
+    // Used only if n8n sends no value for these (n8n's answers win)
+    DEFAULT_QUICK_PROMPTS: [],
+
+    // --- Texts shown on screen (Spanish, EU). Change here to switch language or wording. ---
+    STRINGS_ES: {
+      defaultWelcome: 'Aquí no hay nada todavía. Pregúntame lo que quieras, sin vergüenza.',
+      defaultBotTitle: 'Asistente Vestal',
+      pageTitle: 'Asistente Vestal',
+      noAccess: '¿Aún no tienes acceso? Escribe a Alexandros.',
+      close: 'Cerrar',
+      iosTitle: 'Ponme en tu pantalla de inicio, ocupo muy poquito. Así recibirás avisos en iPhone:',
+      iosStep1a: 'Pulsa',
+      iosStep1b: 'Compartir → «Añadir a pantalla de inicio».',
+      iosStep2: 'Abre la app desde tu pantalla de inicio.',
+      loginTitle: 'Acceso al Asistente Vestal',
+      emailLead: 'Escribe el email con el que te invitamos para recibir tu código de acceso.',
+      emailLabel: 'Email',
+      emailSubmit: 'Enviar código de acceso',
+      emailInvalid: 'Escribe un email válido.',
+      emailNotAllowed: 'Este email no está registrado en un espacio de trabajo activo. Si crees que es un error, escribe a tu contacto.',
+      emailTooMany: 'Demasiados intentos. Espera unos minutos y vuelve a probar.',
+      otpTitle: 'Introduce tu código',
+      otpLead: 'Te lo hemos enviado a',
+      otpAria: 'Código de 6 dígitos',
+      otpSubmit: 'Entrar',
+      otpIncomplete: 'Escribe los 6 dígitos.',
+      otpWrong: 'Código incorrecto o caducado. Revisa el email o pide uno nuevo.',
+      otpLocked: 'Demasiados intentos con este código. Pide uno nuevo.',
+      changeEmail: 'Cambiar email',
+      resend: 'Reenviar código',
+      resendIn: 'Reenviar código ({s} s)',
+      resent: 'Código enviado de nuevo',
+      sessionExpired: 'Tu sesión ha caducado, solicita un nuevo código.',
+      legalNotice: 'Aviso Legal',
+      privacy: 'Política de Privacidad',
+      storageNote: 'Este portal usa solo almacenamiento local del navegador (localStorage), estrictamente necesario para mantener tu sesión. No usa cookies de seguimiento ni de terceros.',
+      legalTitle: 'Información legal y privacidad',
+      legalHistory: 'Tu historial de chat se guarda solo en este dispositivo y se borra al cerrar sesión.',
+      infoLabel: 'Información legal',
+      pushEnable: 'Activar avisos',
+      clearChat: 'Limpiar chat',
+      settings: 'Ajustes',
+      photoSent: 'Captura enviada', photoFail: 'No he podido leer esa imagen.', micSent: 'Nota de voz enviada', transcribing: 'Transcribiendo…', micNone: 'No te he entendido. Prueba otra vez.', fixHint: 'Dime qué dato corregir: escribe o usa el micro.', fixMic: 'Dictar', fixApply: 'Aplicar', fixCancel: 'Cancelar', fixPlaceholder: 'Ej.: el pasaporte es X1234567', micFail: 'No puedo usar el micrófono. Revisa el permiso en Ajustes.',
+      wsVestal: 'Vestal (prueba)', wsMine: 'Mi email', wsOnVestal: 'Vestal: datos inventados', wsOnMine: 'Mi email',
+      logout: 'Cerrar sesión',
+      inputLabel: 'Escribe tu mensaje',
+      inputPlaceholder: 'Escribe tu mensaje…',
+      send: 'Enviar',
+      thinking: 'Procesando...',
+      retry: 'Reintentar',
+      errTimeout: 'La respuesta está tardando demasiado.',
+      errNetwork: 'No hay conexión con el servidor. Revisa tu internet.',
+      errServer: 'El servidor ha dado un error ({status}).',
+      errFormat: 'Respuesta inesperada del servidor.',
+      errNotConfigured: 'El portal aún no está conectado (falta una URL de n8n en app.js).',
+      confirmClear: 'Pulsa otra vez para borrar el chat: lo que se dice aquí, desaparece.',
+      loggedOut: 'Sesión cerrada. Ve a disfrutar del sol, aquí estaremos.',
+      confirmLogout: 'Pulsa otra vez para cerrar sesión',
+      cleared: 'Chat borrado',
+      pushOn: 'Avisos activados',
+      pushAlready: 'Los avisos ya están activados',
+      pushDenied: 'Los avisos están bloqueados. Actívalos en los ajustes del navegador.',
+      pushFail: 'No se pudieron activar los avisos.'
+    },
+    STRINGS_EN: {
+      defaultWelcome: "Nothing here yet. Ask me anything, I'm not shy.",
+      defaultBotTitle: 'Assistant',
+      pageTitle: 'Vestal Assistant',
+      noAccess: 'No access yet? Contact Alexandros.',
+      close: 'Close',
+      iosTitle: 'Put me on your home screen, I take up very little space. That\u2019s how you get alerts on iPhone:',
+      iosStep1a: 'Tap',
+      iosStep1b: 'Share \u2192 \u201cAdd to Home Screen\u201d.',
+      iosStep2: 'Open the app from your home screen.',
+      loginTitle: 'Client portal sign-in',
+      emailLead: 'Enter the email you were invited with to receive your access code.',
+      emailLabel: 'Email',
+      emailSubmit: 'Send my code',
+      emailInvalid: 'Please enter a valid email.',
+      emailNotAllowed: "This email isn't linked to an active workspace. If you think that's a mistake, contact Alexandros.",
+      emailTooMany: 'Too many attempts. Wait a few minutes and try again.',
+      otpTitle: 'Enter your code',
+      otpLead: 'We sent it to',
+      otpAria: '6-digit code',
+      otpSubmit: 'Sign in',
+      otpIncomplete: 'Enter all 6 digits.',
+      otpWrong: 'Wrong or expired code. Check your email or ask for a new one.',
+      otpLocked: 'Too many tries with this code. Ask for a new one.',
+      changeEmail: 'Change email',
+      resend: 'Resend code',
+      resendIn: 'Resend code ({s} s)',
+      resent: 'Code sent again',
+      sessionExpired: 'Your session has expired. Request a new code.',
+      legalNotice: 'Legal Notice',
+      privacy: 'Privacy Policy',
+      storageNote: "This portal only uses your browser's local storage (localStorage), strictly necessary to keep you signed in. It uses no tracking or third-party cookies.",
+      legalTitle: 'Legal information and privacy',
+      legalHistory: 'Your chat history is saved only on this device and is deleted when you sign out.',
+      infoLabel: 'Legal information',
+      pushEnable: 'Turn on alerts',
+      clearChat: 'Clear chat',
+      settings: 'Settings',
+      photoSent: 'Screenshot sent', photoFail: 'I could not read that image.', micSent: 'Voice note sent', transcribing: 'Transcribing…', micNone: 'I did not catch that. Try again.', fixHint: 'Tell me what to correct: type it or use the mic.', fixMic: 'Dictate', fixApply: 'Apply', fixCancel: 'Cancel', fixPlaceholder: 'E.g. the passport is X1234567', micFail: 'I cannot use the microphone. Check the permission in Settings.',
+      wsVestal: 'Vestal (test)', wsMine: 'My email', wsOnVestal: 'Vestal: invented data', wsOnMine: 'My email',
+      logout: 'Sign out',
+      inputLabel: 'Type your message',
+      inputPlaceholder: 'Type your message\u2026',
+      send: 'Send',
+      thinking: 'Working on it\u2026',
+      retry: 'Try again',
+      errTimeout: 'The reply is taking too long.',
+      errNetwork: "Can't reach the server. Check your internet.",
+      errServer: 'The server returned an error ({status}).',
+      errFormat: 'Unexpected reply from the server.',
+      errNotConfigured: 'The portal is not connected yet (missing n8n URL in app.js).',
+      confirmClear: "Tap again to clear the chat: what's said here stays gone.",
+      loggedOut: "Signed out. Go enjoy the sun, we'll be here.",
+      confirmLogout: 'Tap again to sign out',
+      cleared: 'Chat cleared',
+      pushOn: 'Alerts on',
+      pushAlready: 'Alerts are already on',
+      pushDenied: 'Alerts are blocked. Turn them on in your browser settings.',
+      pushFail: "Couldn't turn on alerts."
+    }
+  };
+
+  const S = {};
+  const LANG_KEY = 'vestal.app.lang';
+  function detectLang() {
+    let l = '';
+    try { l = localStorage.getItem(LANG_KEY) || ''; } catch (e) {}
+    if (l === 'es' || l === 'en') return l;
+    return /^en/i.test(navigator.language || '') ? 'en' : 'es';
+  }
+  let lang = detectLang();
+  function loadStrings() {
+    Object.keys(S).forEach((k) => delete S[k]);
+    Object.assign(S, lang === 'en' ? CONFIG.STRINGS_EN : CONFIG.STRINGS_ES);
+    document.documentElement.lang = lang;
+  }
+  loadStrings();
+  const PREFIX = 'vestal.app.';
+  const KEY_SESSION = PREFIX + 'session';
+  const KEY_HISTORY = (email) => PREFIX + 'history.' + email;
+  const KEY_PUSH = (email) => PREFIX + 'push.' + email;
+  const KEY_IOS_DISMISSED = PREFIX + 'iosBannerDismissed';
+
+  const $ = (id) => document.getElementById(id);
+  const el = {
+    app: $('app'), iosBanner: $('iosBanner'), iosClose: $('iosBannerClose'),
+    loginView: $('loginView'), loginNotice: $('loginNotice'),
+    emailForm: $('emailForm'), emailInput: $('emailInput'), emailError: $('emailError'), emailSubmit: $('emailSubmit'),
+    otpForm: $('otpForm'), otpEmail: $('otpEmail'), otpBoxes: $('otpBoxes'), otpError: $('otpError'),
+    otpSubmit: $('otpSubmit'), changeEmail: $('changeEmail'), resendBtn: $('resendBtn'),
+    portalView: $('portalView'), botTitle: $('botTitle'), clientName: $('clientName'),
+    pushBtn: $('pushBtn'), infoBtn: $('infoBtn'), clearBtn: $('clearBtn'), logoutBtn: $('logoutBtn'),
+    chat: $('chat'), messages: $('messages'), chips: $('chips'),
+    composerForm: $('composerForm'), input: $('input'), sendBtn: $('sendBtn'),
+    legalDialog: $('legalDialog'), toast: $('toast')
+  };
+  const otpInputs = Array.from(el.otpBoxes.querySelectorAll('.otp__box'));
+
+  /* ===================================================================
+     2. Small helpers
+     =================================================================== */
+  const store = {
+    get(key) { try { return JSON.parse(localStorage.getItem(key)); } catch { return null; } },
+    set(key, val) { try { localStorage.setItem(key, JSON.stringify(val)); } catch { /* storage full or blocked */ } },
+    del(key) { try { localStorage.removeItem(key); } catch { /* ignore */ } }
+  };
+
+  // Remove everything this portal saved on the device (keeps only the "banner dismissed" choice)
+  function wipeStorage() {
+    try {
+      Object.keys(localStorage)
+        .filter((k) => k.startsWith(PREFIX) && k !== KEY_IOS_DISMISSED)
+        .forEach((k) => localStorage.removeItem(k));
+    } catch { /* ignore */ }
+  }
+
+  let toastTimer;
+  function toast(msg) {
+    el.toast.textContent = msg;
+    el.toast.hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => { el.toast.hidden = true; }, 3200);
+  }
+
+  // Two-tap confirmation (avoids ugly native pop-ups)
+  const armed = {};
+  function confirmTap(name, message, action) {
+    if (armed[name]) { clearTimeout(armed[name]); armed[name] = null; action(); return; }
+    toast(message);
+    armed[name] = setTimeout(() => { armed[name] = null; }, 4000);
+  }
+
+  function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
+  function show(node, on) { node.hidden = !on; }
+  function setText(node, msg) { node.textContent = msg || ''; node.hidden = !msg; }
+
+  function formatTime(iso) {
+    const d = new Date(iso);
+    if (isNaN(d)) return '';
+    const time = d.toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' });
+    if (d.toDateString() === new Date().toDateString()) return time;
+    return d.toLocaleDateString('es-ES', { day: 'numeric', month: 'short' }) + ', ' + time;
+  }
+
+  /* ===================================================================
+     3. Talking to n8n
+     =================================================================== */
+  class PortalError extends Error {
+    constructor(msg, canRetry = true) { super(msg); this.canRetry = canRetry; }
+  }
+
+  // Returns { status, data }. Throws PortalError only for "could not reach the server" (timeout/offline).
+  async function api(url, { method = 'POST', body, token } = {}) {
+    if (!url) throw new PortalError(S.errNotConfigured, false);
+    const headers = {};
+    if (body !== undefined) headers['Content-Type'] = 'application/json';
+    if (token) headers['Authorization'] = 'Bearer ' + token;
+
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), CONFIG.REQUEST_TIMEOUT_MS);
+    let res;
+    try {
+      res = await fetch(url, {
+        method, headers, cache: 'no-store', signal: ctrl.signal,
+        body: body !== undefined ? JSON.stringify(body) : undefined
+      });
+    } catch (e) {
+      throw new PortalError(e && e.name === 'AbortError' ? S.errTimeout : S.errNetwork);
+    } finally { clearTimeout(timer); }
+
+    let data = null;
+    try { const raw = await res.text(); data = raw ? JSON.parse(raw) : null; } catch { /* not JSON */ }
+    if (Array.isArray(data)) data = data[0];     // n8n sometimes wraps the answer in a list
+    return { status: res.status, data };
+  }
+
+  /* ===================================================================
+     4. Session
+     =================================================================== */
+  let session = null;
+  let history = [];
+
+  function readSession() {
+    const s = store.get(KEY_SESSION);
+    return s && s.session_token && s.email ? s : null;
+  }
+  function saveSession() { store.set(KEY_SESSION, session); }
+
+  // Server says the session is no longer valid (401): wipe and go back to the email screen
+  function expireSession() {
+    wipeStorage();
+    session = null; history = [];
+    showLogin(S.sessionExpired);
+  }
+
+  function logout() {
+    wipeStorage();
+    session = null; history = [];
+    showLogin(S.loggedOut);
+  }
+
+  /* ===================================================================
+     5. Login: step 1 (email) and step 2 (6-digit code)
+     =================================================================== */
+  let pendingEmail = '';
+  let cooldownTimer = null;
+
+  function showLogin(notice) {
+    el.portalView.hidden = true; el.loginView.hidden = false;
+    setText(el.loginNotice, notice);
+    goToStep(1);
+  }
+
+  function goToStep(n) {
+    stopCooldown();
+    show(el.emailForm, n === 1); show(el.otpForm, n === 2);
+    setText(el.emailError, ''); setText(el.otpError, '');
+    el.otpBoxes.classList.remove('otp--error');
+    if (n === 1) {
+      el.emailSubmit.disabled = false;
+      if (pendingEmail) el.emailInput.value = pendingEmail;
+      el.emailInput.focus({ preventScroll: true });
+    } else {
+      el.otpEmail.textContent = pendingEmail;
+      clearOtp();
+      otpInputs[0].focus({ preventScroll: true });
+    }
+  }
+
+  function validEmail(v) { return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v); }
+
+  // Asks n8n to email a code. Returns true if the code step should be shown.
+  async function requestCode(email, errorNode) {
+    try {
+      const { status, data } = await api(CONFIG.N8N_AUTH_REQUEST_URL, { body: { email, lang } });
+      if (status === 403 || (data && data.allowed === false)) { setText(errorNode, S.emailNotAllowed); return false; }
+      if (status === 429) { setText(errorNode, S.emailTooMany); return false; }
+      if (status < 200 || status >= 300) { setText(errorNode, S.errServer.replace('{status}', status)); return false; }
+      return true;
+    } catch (err) { setText(errorNode, err.message); return false; }
+  }
+
+  async function onEmailSubmit(e) {
+    e.preventDefault();
+    const email = el.emailInput.value.trim().toLowerCase();
+    if (!validEmail(email)) { setText(el.emailError, S.emailInvalid); return; }
+    el.emailSubmit.disabled = true;
+    setText(el.emailError, '');
+    const ok = await requestCode(email, el.emailError);
+    el.emailSubmit.disabled = false;
+    if (!ok) return;
+    pendingEmail = email;
+    setText(el.loginNotice, '');
+    goToStep(2);
+    startCooldown();
+  }
+
+  /* ----- cooldown for "Reenviar código" ----- */
+  function startCooldown() {
+    stopCooldown();
+    let left = CONFIG.OTP_COOLDOWN_SECONDS;
+    el.resendBtn.disabled = true;
+    const tick = () => {
+      if (left <= 0) { stopCooldown(); el.resendBtn.disabled = false; el.resendBtn.textContent = S.resend; return; }
+      el.resendBtn.textContent = S.resendIn.replace('{s}', left--);
+    };
+    tick();
+    cooldownTimer = setInterval(tick, 1000);
+  }
+  function stopCooldown() { clearInterval(cooldownTimer); cooldownTimer = null; el.resendBtn.textContent = S.resend; }
+
+  async function onResend() {
+    if (el.resendBtn.disabled) return;
+    el.resendBtn.disabled = true;
+    setText(el.otpError, '');
+    const ok = await requestCode(pendingEmail, el.otpError);
+    if (ok) { toast(S.resent); clearOtp(); otpInputs[0].focus(); startCooldown(); }
+    else el.resendBtn.disabled = false;
+  }
+
+  /* ----- the six boxes ----- */
+  const otpValue = () => otpInputs.map((i) => i.value).join('');
+  function clearOtp() { otpInputs.forEach((i) => { i.value = ''; }); el.otpBoxes.classList.remove('otp--error'); }
+
+  function fillFrom(index, digits) {
+    digits.split('').slice(0, 6 - index).forEach((d, k) => { otpInputs[index + k].value = d; });
+    const next = Math.min(index + digits.length, 5);
+    otpInputs[next].focus();
+    if (otpValue().length === 6) submitOtp();
+  }
+
+  function bindOtp() {
+    otpInputs.forEach((box, i) => {
+      box.addEventListener('input', () => {
+        const digits = box.value.replace(/\D/g, '');
+        box.value = '';
+        if (!digits) return;
+        // One digit typed, or a whole code pasted / auto-filled by the phone
+        fillFrom(i, digits);
+      });
+      box.addEventListener('keydown', (e) => {
+        if (e.key === 'Backspace' && !box.value && i > 0) { otpInputs[i - 1].value = ''; otpInputs[i - 1].focus(); e.preventDefault(); }
+        else if (e.key === 'ArrowLeft' && i > 0) { otpInputs[i - 1].focus(); e.preventDefault(); }
+        else if (e.key === 'ArrowRight' && i < 5) { otpInputs[i + 1].focus(); e.preventDefault(); }
+      });
+      box.addEventListener('paste', (e) => {
+        const text = (e.clipboardData || window.clipboardData).getData('text').replace(/\D/g, '');
+        if (!text) return;
+        e.preventDefault();
+        fillFrom(i, text);
+      });
+      box.addEventListener('focus', () => box.select());
+    });
+  }
+
+  let verifying = false;
+  async function submitOtp() {
+    if (verifying) return;
+    const otp = otpValue();
+    if (otp.length !== 6) { setText(el.otpError, S.otpIncomplete); return; }
+    verifying = true; el.otpSubmit.disabled = true; setText(el.otpError, '');
+    try {
+      const { status, data } = await api(CONFIG.N8N_AUTH_VERIFY_URL, { body: { email: pendingEmail, otp } });
+      if (status === 200 && data && typeof data.session_token === 'string' && data.session_token) {
+        wipeStorage();   // start clean: nothing from a previous user stays on this device
+        session = {
+          session_token: data.session_token, email: pendingEmail,
+          user_name: data.user_name || '', client_name: data.client_name || '',
+          bot_title: data.bot_title || '', welcome_message: data.welcome_message || '',
+          quick_prompts: Array.isArray(data.quick_prompts) ? data.quick_prompts.filter((q) => typeof q === 'string') : []
+        };
+        saveSession();
+        pendingEmail = '';
+        showPortal();
+        return;
+      }
+      if (status === 429) setText(el.otpError, S.otpLocked);
+      else if (status >= 500) setText(el.otpError, S.errServer.replace('{status}', status));
+      else setText(el.otpError, S.otpWrong);
+      clearOtp(); el.otpBoxes.classList.add('otp--error'); otpInputs[0].focus();
+    } catch (err) {
+      setText(el.otpError, err.message);
+    } finally { verifying = false; el.otpSubmit.disabled = false; }
+  }
+
+  /* ===================================================================
+     6. Workspace (config) loading
+     =================================================================== */
+  function applyWorkspace() {
+    el.botTitle.textContent = session.bot_title || S.defaultBotTitle;
+    el.clientName.textContent = session.client_name || '';
+    updateWorkspaceItem();
+    renderChips();
+    if (!history.length) renderAll();   // refresh the welcome text
+  }
+
+  // Quietly asks n8n for the latest workspace details. This is also the "is my session still valid?" check.
+  async function refreshConfig() {
+    if (!CONFIG.N8N_CONFIG_URL || !session) return;
+    try {
+      const { status, data } = await api(CONFIG.N8N_CONFIG_URL, { method: 'GET', token: session.session_token });
+      if (status === 401) { expireSession(); return; }
+      if (status !== 200 || !data) return;
+      ['user_name', 'client_name', 'bot_title', 'welcome_message'].forEach((k) => { if (typeof data[k] === 'string') session[k] = data[k]; });
+      if (Array.isArray(data.quick_prompts)) session.quick_prompts = data.quick_prompts.filter((q) => typeof q === 'string');
+      session.owner = data.owner === true;   // decided by n8n, never by this file
+      saveSession(); applyWorkspace();
+    } catch { /* offline: keep showing the saved workspace */ }
+  }
+
+  /* ===================================================================
+     7. Chat history (per email)
+     =================================================================== */
+  function loadHistory() { history = (session && store.get(KEY_HISTORY(session.email))) || []; }
+  // Guest ID data never stays on the phone (Alex, 7 Dec): saved cards keep only booking number, first name, dates and status.
+  // n8n can mark a whole card with sensitive: true (e.g. a Mossos card); then only its title and booking number are saved.
+  const SENSITIVE_KEY = /(dni|nie|passport|pasaporte|document|documento|id_?num|nacional|birth|nacimiento|address|direcci|domicilio|postal|phone|telefono|tel[eé]fono|email|correo|marital|civil|surname|apellido|firma|signature)/i;
+  function safeCard(c) {
+    if (!c || typeof c !== 'object') return c;
+    const data = {}; const hidden = [];
+    if (c.data && typeof c.data === 'object') for (const k of Object.keys(c.data)) { if (!SENSITIVE_KEY.test(k)) data[k] = c.data[k]; else if (c.data[k] != null && String(c.data[k]).length > 2) hidden.push(String(c.data[k])); }
+    if (c.sensitive === true) return { id: c.id, title: c.title, badge: c.badge, meta: '', actions: [], data: { booking: data.booking || data.numero_reserva || data.reserva || '' } };
+    // also blank those values where they appear in the visible text (e.g. "tel +33..." or "Pasaporte: X123")
+    const mask = (t) => { let s = String(t == null ? '' : t); for (const v of hidden) s = s.split(v).join('•••'); return s.replace(/(pasaporte|passport|dni|nie)\s*:?\s*[A-Z0-9-]{5,}/gi, '$1: •••'); };
+    // full guest name -> first name only on the phone
+    let title = c.title;
+    const full = data.huesped || data.nombre || data.guest;
+    if (full && typeof full === 'string' && full.trim().indexOf(' ') > 0) {
+      const firstName = full.trim().split(/\s+/)[0];
+      if (title === full) title = firstName;
+      hidden.push(full.trim());
+      if (data.huesped) data.huesped = firstName; if (data.nombre) data.nombre = firstName; if (data.guest) data.guest = firstName;
+    }
+    return Object.assign({}, c, { data, title: mask(title), meta: mask(c.meta), summary: mask(c.summary) });
+  }
+  function saveHistory() {
+    if (!session) return;
+    if (history.length > CONFIG.MAX_HISTORY) history = history.slice(-CONFIG.MAX_HISTORY);
+    store.set(KEY_HISTORY(session.email), history.map((m) => (m.keepCards && Array.isArray(m.cards) ? { id: m.id, role: m.role, text: m.text, ts: m.ts, keepCards: true, cards: m.cards.map(safeCard) } : { id: m.id, role: m.role, text: m.text, ts: m.ts })));   // cards survive a reload, but safeCard() strips guest ID data first
+  }
+
+  /* ===================================================================
+     8. Markdown: escape first, then format (prevents XSS)
+     Supports: **bold**, *italic*, `code`, ``` code blocks ```, bullet and
+     numbered lists, # headings, [links](https://...) and bare https:// links.
+     =================================================================== */
+  function escapeHtml(s) {
+    return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+  }
+
+  function renderMarkdown(raw) {
+    const stash = [];
+    const hold = (html) => '\u0001' + (stash.push(html) - 1) + '\u0001';
+    const release = (s) => s.replace(/\u0001(\d+)\u0001/g, (_, i) => stash[+i]);
+
+    // 1) Escape ALL html up front. Everything below only adds our own safe tags.
+    let text = escapeHtml(String(raw).replace(/\r\n?/g, '\n').replace(/[\u0001]/g, ''));
+
+    // 2) Fenced code blocks
+    text = text.replace(/```[^\n]*\n?([\s\S]*?)```/g, (_, code) =>
+      '\n' + hold('<pre><code>' + code.replace(/\n$/, '') + '</code></pre>') + '\n');
+
+    const safeUrl = (u) => /^(https?:\/\/|mailto:)/i.test(u.replace(/&amp;/g, '&'));
+    const link = (label, href) =>
+      hold('<a href="' + href + '" target="_blank" rel="noopener noreferrer">' + label + '</a>');
+
+    const inline = (s) => {
+      s = s.replace(/`([^`\n]+)`/g, (_, c) => hold('<code>' + c + '</code>'));
+      s = s.replace(/\[([^\]\n]+)\]\(([^)\s]+)\)/g, (m, label, href) => safeUrl(href) ? link(label, href) : m);
+      s = s.replace(/(^|[\s(])(https?:\/\/[^\s<)]+[^\s<).,;:!?])/g, (_, pre, u) => pre + link(u, u));
+      s = s.replace(/\*\*([^*\n]+)\*\*/g, '<strong>$1</strong>');
+      s = s.replace(/(^|[^*\w])\*([^*\s][^*\n]*?)\*(?!\w)/g, '$1<em>$2</em>');
+      return s;
+    };
+
+    // 3) Blocks
+    const lines = text.split('\n');
+    const out = [];
+    let para = [];
+    let list = null; // {type, items}
+    const flushPara = () => { if (para.length) { out.push('<p>' + para.join('<br>') + '</p>'); para = []; } };
+    const flushList = () => {
+      if (list) { out.push('<' + list.type + '>' + list.items.map((i) => '<li>' + i + '</li>').join('') + '</' + list.type + '>'); list = null; }
+    };
+
+    for (const line of lines) {
+      let m;
+      if (!line.trim()) { flushPara(); flushList(); continue; }
+      if (/^\u0001\d+\u0001$/.test(line.trim())) { flushPara(); flushList(); out.push(line.trim()); continue; }
+      if ((m = line.match(/^\s*[-*•]\s+(.*)$/))) {
+        flushPara();
+        if (!list || list.type !== 'ul') { flushList(); list = { type: 'ul', items: [] }; }
+        list.items.push(inline(m[1])); continue;
+      }
+      if ((m = line.match(/^\s*\d+[.)]\s+(.*)$/))) {
+        flushPara();
+        if (!list || list.type !== 'ol') { flushList(); list = { type: 'ol', items: [] }; }
+        list.items.push(inline(m[1])); continue;
+      }
+      if ((m = line.match(/^#{1,6}\s+(.*)$/))) { flushPara(); flushList(); out.push('<h3>' + inline(m[1]) + '</h3>'); continue; }
+      flushList();
+      para.push(inline(line));
+    }
+    flushPara(); flushList();
+    return release(out.join(''));
+  }
+
+  /* ===================================================================
+     9. Rendering the chat
+     =================================================================== */
+  function scrollToBottom() { el.chat.scrollTop = el.chat.scrollHeight; }
+
+  function messageNode(m) {
+    const wrap = document.createElement('div');
+    wrap.className = 'msg msg--' + m.role;
+    const bubble = document.createElement('div');
+    bubble.className = 'bubble';
+    if (m.role === 'assistant') bubble.innerHTML = renderMarkdown(m.text);
+    else bubble.textContent = m.text;
+    if (m.thumb && /^data:image\/jpeg;base64,/.test(m.thumb)) { const im = document.createElement('img'); im.className = 'bubble__thumb'; im.alt = ''; im.src = m.thumb; bubble.prepend(im); }
+    const time = document.createElement('time');
+    time.className = 'msg__time';
+    time.dateTime = m.ts;
+    time.textContent = formatTime(m.ts);
+    wrap.append(bubble);
+    if (m.role === 'assistant' && Array.isArray(m.cards) && m.cards.length) wrap.append(cardsNode(m.cards));
+    wrap.append(time);
+    return wrap;
+  }
+
+  /* Cards: small blocks with a title, a line of context, a summary, an optional link and optional action buttons.
+     All text goes in with textContent (never HTML). Links must be https. */
+  function cardsNode(cards) {
+    const list = document.createElement('div');
+    list.className = 'cards';
+    cards.slice(0, 15).forEach((c) => {
+      const card = document.createElement('article');
+      card.className = 'card';
+      const title = document.createElement('h3');
+      title.className = 'card__title'; title.textContent = String(c.title || '');
+      card.append(title);
+      if (c.badge) { const b = document.createElement('span'); b.className = 'card__badge'; b.textContent = String(c.badge); title.append(b); }
+      if (c.meta) { const m = document.createElement('p'); m.className = 'card__meta'; m.textContent = String(c.meta); card.append(m); }
+      if (c.summary) { const s = document.createElement('p'); s.className = 'card__text'; s.textContent = String(c.summary); card.append(s); }
+      const row = document.createElement('div');
+      row.className = 'card__actions';
+      if (typeof c.link === 'string' && /^https:\/\//i.test(c.link)) {
+        const a = document.createElement('a');
+        a.className = 'card__link'; a.href = c.link; a.target = '_blank'; a.rel = 'noopener'; a.textContent = String(c.linkLabel || 'Gmail');
+        row.append(a);
+      }
+      (Array.isArray(c.actions) ? c.actions : []).slice(0, 4).forEach((act) => {
+        const b = document.createElement('button');
+        b.type = 'button'; b.className = 'btn btn--small'; b.textContent = String(act.label || act.id);
+        b.addEventListener('click', () => cardAction(c, act, card, b));
+        row.append(b);
+      });
+      if (row.childNodes.length) card.append(row);
+      list.append(card);
+    });
+    return list;
+  }
+
+  // Dictation: tap to record, tap again to stop. The audio goes to n8n and the text lands in `target` (a box the user can edit). No chat bubbles, nothing saved.
+  let rec = null, recChunks = [], recTimer = null;
+  async function toggleMic(btn, target) {
+    if (rec) { clearTimeout(recTimer); rec.stop(); return; }
+    if (busy || !session) return;
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const mime = window.MediaRecorder && MediaRecorder.isTypeSupported('audio/mp4') ? 'audio/mp4' : 'audio/webm';
+      rec = new MediaRecorder(stream, { mimeType: mime }); recChunks = [];
+      rec.ondataavailable = (ev) => { if (ev.data && ev.data.size) recChunks.push(ev.data); };
+      rec.onstop = async () => {
+        stream.getTracks().forEach((t) => t.stop());
+        btn.classList.remove('is-rec'); rec = null;
+        const blob = new Blob(recChunks, { type: mime });
+        if (blob.size < 1000 || blob.size > 3000000) { toast(S.micFail); return; }
+        const data = await new Promise((res) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1]); r.readAsDataURL(blob); });
+        transcribe({ mime, data }, btn, target);
+      };
+      rec.start(); btn.classList.add('is-rec');
+      recTimer = setTimeout(() => { if (rec) rec.stop(); }, 60000);
+    } catch (err) { rec = null; toast(S.micFail); }
+  }
+
+  async function transcribe(audio, btn, target) {
+    const ph = target.placeholder;
+    btn.disabled = true; btn.classList.add('is-busy'); target.placeholder = S.transcribing;
+    try {
+      const { status, data } = await api(CONFIG.N8N_CHAT_URL, {
+        token: session.session_token,
+        body: { channel: 'pwa', workspace: currentWorkspace(), audio, timestamp: new Date().toISOString() }
+      });
+      if (status === 401) { expireSession(); return; }
+      if (status < 200 || status >= 300 || !data) throw new PortalError(S.errServer.replace('{status}', status));
+      if (typeof data.transcript === 'string' && data.transcript) {
+        target.value = (target.value ? target.value + ' ' : '') + data.transcript.slice(0, 1000);
+        if (target === el.input) autoGrow();
+        target.focus();
+      } else toast(S.micNone);
+    } catch (err) { toast(err instanceof PortalError ? err.message : S.errNetwork); }
+    finally { btn.disabled = false; btn.classList.remove('is-busy'); target.placeholder = ph; }
+  }
+
+  // Keeps the saved copy of a demo card in step with what is on screen (after a correction or a button step).
+  function replaceStored(oldCard, newCard) {
+    for (const m of history) { if (m.keepCards && Array.isArray(m.cards)) { const i = m.cards.indexOf(oldCard); if (i >= 0) { m.cards[i] = newCard; saveHistory(); return; } } }
+  }
+
+  // The correction box lives inside the card: type or dictate the fix, Aplicar sends it with the card's data.
+  async function applyFix(c, cardEl, text, formEl) {
+    if (!text.trim() || busy) return;
+    setBusy(true); formEl.querySelectorAll('button,textarea').forEach((x) => { x.disabled = true; });
+    try {
+      const { status, data } = await api(CONFIG.N8N_CHAT_URL, {
+        token: session.session_token,
+        body: { channel: 'pwa', workspace: currentWorkspace(), correction: { data: c.data, text: String(text).slice(0, 600) }, timestamp: new Date().toISOString() }
+      });
+      if (status === 401) { expireSession(); return; }
+      if (status < 200 || status >= 300 || !data || typeof data.reply !== 'string') throw new PortalError(S.errServer.replace('{status}', status));
+      if (data.card && typeof data.card === 'object') { const next = cardsNode([data.card]).firstChild; if (next && cardEl.isConnected) { replaceStored(c, data.card); cardEl.replaceWith(next); toast(data.reply); return; } }
+      toast(data.reply);
+      formEl.querySelectorAll('button,textarea').forEach((x) => { x.disabled = false; });
+    } catch (err) {
+      formEl.querySelectorAll('button,textarea').forEach((x) => { x.disabled = false; });
+      toast(err instanceof PortalError ? err.message : S.errNetwork);
+    } finally { setBusy(false); }
+  }
+
+  function openFixForm(c, cardEl) {
+    if (cardEl.querySelector('.card__fix')) return;
+    const actions = cardEl.querySelector('.card__actions'); if (actions) actions.hidden = true;
+    const f = document.createElement('div'); f.className = 'card__fix';
+    const ta = document.createElement('textarea'); ta.rows = 2; ta.maxLength = 600; ta.placeholder = S.fixPlaceholder; ta.setAttribute('aria-label', S.fixHint);
+    const row = document.createElement('div'); row.className = 'card__actions';
+    const mic = document.createElement('button'); mic.type = 'button'; mic.className = 'btn btn--small'; mic.textContent = '\ud83c\udf99\ufe0f';
+    mic.setAttribute('aria-label', S.fixMic); mic.addEventListener('click', () => toggleMic(mic, ta));
+    const ok = document.createElement('button'); ok.type = 'button'; ok.className = 'btn btn--small btn--primary'; ok.textContent = S.fixApply;
+    ok.addEventListener('click', () => applyFix(c, cardEl, ta.value, f));
+    const no = document.createElement('button'); no.type = 'button'; no.className = 'btn btn--small'; no.textContent = S.fixCancel;
+    no.addEventListener('click', () => { f.remove(); if (actions) actions.hidden = false; });
+    row.append(mic, ok, no); f.append(ta, row); cardEl.append(f); ta.focus();
+  }
+
+  async function cardAction(c, act, cardEl, btn) {
+    if (!session || btn.disabled) return;
+    if (act.id === 'corregir' && c.data) { openFixForm(c, cardEl); return; }
+    cardEl.querySelectorAll('button').forEach((x) => { x.disabled = true; });
+    try {
+      const { status, data } = await api(CONFIG.N8N_CHAT_URL, {
+        token: session.session_token,
+        body: { channel: 'pwa', workspace: currentWorkspace(), action: { item: String(c.id || ''), do: String(act.id || '') }, timestamp: new Date().toISOString() }
+      });
+      if (status === 401) { expireSession(); return; }
+      if (status < 200 || status >= 300 || !data || data.ok === false) throw new PortalError(S.errServer.replace('{status}', status));
+      if (data.card && typeof data.card === 'object') {   // the server answered with the next step of the same card
+        const next = cardsNode([data.card]).firstChild;
+        if (next) { replaceStored(c, data.card); cardEl.replaceWith(next); return; }
+      }
+      replaceStored(c, { id: c.id, title: c.title, badge: c.badge, meta: typeof data.reply === 'string' ? data.reply : '\u2713', actions: [] });
+      cardEl.classList.add('card--done');
+      cardEl.querySelectorAll('.card__actions').forEach((x) => x.remove());
+      const note = document.createElement('p'); note.className = 'card__meta';
+      note.textContent = typeof data.reply === 'string' ? data.reply : '\u2713';
+      cardEl.append(note);
+    } catch (e) {
+      cardEl.querySelectorAll('button').forEach((x) => { x.disabled = false; });
+      toast(e instanceof PortalError ? e.message : S.errNetwork);
+    }
+  }
+
+  function renderEmpty() {
+    const box = document.createElement('div');
+    box.className = 'empty';
+    box.id = 'emptyState';
+    const t = document.createElement('p');
+    t.className = 'empty__title';
+    t.textContent = (session && session.welcome_message) || S.defaultWelcome;   // plain text, never HTML
+    box.append(t);
+    return box;
+  }
+
+  function renderAll() {
+    el.messages.textContent = '';
+    if (!history.length) el.messages.append(renderEmpty());
+    else history.forEach((m) => el.messages.append(messageNode(m)));
+    scrollToBottom();
+  }
+
+  function appendMessage(m) {
+    const empty = $('emptyState'); if (empty) empty.remove();
+    el.messages.append(messageNode(m));
+    scrollToBottom();
+  }
+
+  function renderChips() {
+    el.chips.textContent = '';
+    const prompts = (session && session.quick_prompts && session.quick_prompts.length) ? session.quick_prompts : CONFIG.DEFAULT_QUICK_PROMPTS;
+    prompts.forEach((p) => {
+      const b = document.createElement('button');
+      b.type = 'button'; b.className = 'chip'; b.setAttribute('role', 'listitem');
+      b.textContent = p;
+      b.addEventListener('click', () => send(p));
+      el.chips.append(b);
+    });
+  }
+
+  /* ===================================================================
+     10. Sending chat messages
+     =================================================================== */
+  // Test-only workspace switch, shown just for the owner login (the server enforces it too)
+  // Single workspace: this app only serves Vestal (no switch, no demo toggle)
+  const currentWorkspace = () => 'vestal';
+  function updateWorkspaceItem() {
+    const pb = $('photoBtn'); if (pb) pb.hidden = false;
+    const mb = $('micBtn'); if (mb) mb.hidden = false;
+    if (session) el.clientName.textContent = session.client_name || 'Vestal';
+  }
+
+  async function askN8n(message, image, audio) {
+    const { status, data } = await api(CONFIG.N8N_CHAT_URL, {
+      token: session.session_token,
+      body: { channel: 'pwa', workspace: currentWorkspace(), message, image: image || undefined, audio: audio || undefined, timestamp: new Date().toISOString() }   // no client_id: n8n works it out from the token
+    });
+    if (status === 401) return { expired: true };
+    if (status < 200 || status >= 300) throw new PortalError(S.errServer.replace('{status}', status));
+    if (!data || typeof data.reply !== 'string' || !data.reply.trim()) throw new PortalError(S.errFormat);
+    return { reply: data.reply, transcript: typeof data.transcript === 'string' ? data.transcript.slice(0, 1000) : '', cards: Array.isArray(data.cards) ? data.cards.slice(0, 15) : [] };
+  }
+
+  let busy = false;
+  function setBusy(v) { busy = v; el.sendBtn.disabled = v; }
+
+  function thinkingNode() {
+    const wrap = document.createElement('div');
+    wrap.className = 'msg msg--assistant';
+    wrap.id = 'thinking';
+    wrap.innerHTML = '<div class="bubble"><span class="thinking"><span class="thinking__dots"><i></i><i></i><i></i></span><span></span></span></div>';
+    wrap.querySelector('.thinking > span:last-child').textContent = S.thinking;
+    return wrap;
+  }
+
+  function errorNode(err, message) {
+    const wrap = document.createElement('div');
+    wrap.className = 'msg msg--assistant msg--error';
+    wrap.id = 'errorBubble';
+    const bubble = document.createElement('div');
+    bubble.className = 'bubble';
+    const p = document.createElement('div');
+    p.textContent = err.message;
+    bubble.append(p);
+    if (err.canRetry) {
+      const b = document.createElement('button');
+      b.type = 'button'; b.className = 'btn btn--small'; b.textContent = S.retry;
+      b.addEventListener('click', () => { wrap.remove(); deliver(message); });
+      bubble.append(b);
+    }
+    wrap.append(bubble);
+    return wrap;
+  }
+
+  // Sends one message to n8n and shows the result. Used for first try and for retries.
+  async function deliver(message, image, audio) {
+    setBusy(true);
+    const t = thinkingNode();
+    el.messages.append(t); scrollToBottom();
+    try {
+      const result = await askN8n(message, image, audio);
+      t.remove();
+      if (result.expired) { expireSession(); return; }
+      const m = { id: uid(), role: 'assistant', text: result.reply, cards: result.cards, ts: new Date().toISOString(), keepCards: true };
+      history.push(m); saveHistory(); appendMessage(m);
+      if (result.transcript) {
+        el.input.value = result.transcript; autoGrow(); el.input.focus();
+        const um = history.slice().reverse().find((x) => x.role === 'user' && x.voice);   // the voice bubble now shows what was heard, not "voice note sent"
+        if (um) { um.text = '\ud83c\udf99\ufe0f \u00ab' + result.transcript + '\u00bb'; delete um.voice; saveHistory(); const bs = el.messages.querySelectorAll('.msg--user .bubble'); const lb = bs[bs.length - 1]; if (lb) lb.textContent = um.text; }
+      }
+    } catch (err) {
+      t.remove();
+      el.messages.append(errorNode(err instanceof PortalError ? err : new PortalError(S.errNetwork), message));
+      scrollToBottom();
+    } finally { setBusy(false); }
+  }
+
+  function send(text) {
+    text = (text || '').trim();
+    if (!text || busy || !session) return;
+    const prev = $('errorBubble'); if (prev) prev.remove();
+    const m = { id: uid(), role: 'user', text, ts: new Date().toISOString() };
+    history.push(m); saveHistory(); appendMessage(m);
+    el.input.value = ''; autoGrow();
+    deliver(text);
+  }
+
+  /* ===================================================================
+     11. Web Push (VAPID)
+     =================================================================== */
+  const pushSupported = () =>
+    'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window &&
+    !!CONFIG.VAPID_PUBLIC_KEY && !!CONFIG.N8N_PUSH_REGISTER_URL;
+
+  function urlBase64ToUint8Array(b64) {
+    const pad = '='.repeat((4 - (b64.length % 4)) % 4);
+    const raw = atob((b64 + pad).replace(/-/g, '+').replace(/_/g, '/'));
+    return Uint8Array.from(raw, (c) => c.charCodeAt(0));
+  }
+
+  async function registerSubscription(sub) {
+    const j = sub.toJSON();
+    const { status } = await api(CONFIG.N8N_PUSH_REGISTER_URL, {
+      token: session.session_token,
+      body: {
+        channel: 'pwa',
+        subscription: { endpoint: j.endpoint, keys: { p256dh: j.keys.p256dh, auth: j.keys.auth } },
+        timestamp: new Date().toISOString()
+      }
+    });
+    if (status === 401) { expireSession(); throw new PortalError(S.sessionExpired, false); }
+    if (status < 200 || status >= 300) throw new PortalError(S.pushFail);
+    store.set(KEY_PUSH(session.email), j.endpoint);
+  }
+
+  // The bell is shown only while this device is NOT yet registered
+  function updatePushButton(registered) { el.pushBtn.hidden = registered; }
+
+  async function enablePush() {
+    try {
+      if (Notification.permission === 'denied') { toast(S.pushDenied); return; }
+      const perm = await Notification.requestPermission();   // must run straight from the tap
+      if (perm !== 'granted') { toast(S.pushDenied); return; }
+      const reg = await navigator.serviceWorker.ready;
+      let sub = await reg.pushManager.getSubscription();
+      if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlBase64ToUint8Array(CONFIG.VAPID_PUBLIC_KEY) });
+      await registerSubscription(sub);
+      updatePushButton(true);
+      toast(S.pushOn);
+    } catch (e) { if (session) toast(S.pushFail); }
+  }
+
+  async function initPush() {
+    if (!pushSupported()) { el.pushBtn.hidden = true; return; }
+    el.pushBtn.hidden = false;
+    el.pushBtn.onclick = enablePush;
+    if (Notification.permission === 'granted') {
+      try {
+        const reg = await navigator.serviceWorker.ready;
+        const sub = await reg.pushManager.getSubscription();
+        if (sub) {
+          if (store.get(KEY_PUSH(session.email)) !== sub.endpoint) await registerSubscription(sub);
+          updatePushButton(true);
+        }
+      } catch { /* silent: the user can tap the bell */ }
+    }
+  }
+
+  /* ===================================================================
+     12. iOS install banner (iOS Safari, not yet installed)
+     =================================================================== */
+  function isIosSafariNotInstalled() {
+    const ua = navigator.userAgent;
+    const ios = /iPad|iPhone|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    const safari = !/CriOS|FxiOS|EdgiOS|OPiOS|GSA\//.test(ua);   // other iOS browsers are excluded
+    const standalone = window.navigator.standalone === true || window.matchMedia('(display-mode: standalone)').matches;
+    return ios && safari && !standalone;
+  }
+
+  function initIosBanner() {
+    const until = store.get(KEY_IOS_DISMISSED);
+    if (!isIosSafariNotInstalled() || (until && until > Date.now())) return;
+    el.iosBanner.hidden = false;
+    el.iosClose.addEventListener('click', () => {
+      el.iosBanner.hidden = true;
+      store.set(KEY_IOS_DISMISSED, Date.now() + 30 * 864e5);   // hide for 30 days
+    });
+  }
+
+  /* ===================================================================
+     13. Portal view
+     =================================================================== */
+  function showPortal() {
+    el.loginView.hidden = true; el.portalView.hidden = false;
+    loadHistory(); applyWorkspace(); renderAll();
+    initPush();
+    el.input.focus({ preventScroll: true });
+    refreshConfig();     // update in the background; also checks the session is still valid
+  }
+
+  function autoGrow() {
+    el.input.style.height = 'auto';
+    el.input.style.height = Math.min(el.input.scrollHeight, 144) + 'px';
+  }
+
+  function updateLangButtons() {
+    document.querySelectorAll('[data-lang-toggle]').forEach((b) => { b.textContent = lang === 'en' ? 'ES' : 'EN'; });
+    const li = $('langItem'); if (li) li.textContent = lang === 'en' ? 'Español' : 'English';
+  }
+  function toggleLang() {
+    lang = lang === 'en' ? 'es' : 'en';
+    try { localStorage.setItem(LANG_KEY, lang); } catch (e) {}
+    loadStrings(); applyBranding(); applyStrings(); applyLegalLinks(); updateLangButtons(); updateWorkspaceItem();
+    if (session) { el.botTitle.textContent = session.bot_title || S.defaultBotTitle; renderAll(); }
+  }
+
+  function bindEvents() {
+    el.emailForm.addEventListener('submit', onEmailSubmit);
+    el.otpForm.addEventListener('submit', (e) => { e.preventDefault(); submitOtp(); });
+    el.changeEmail.addEventListener('click', () => goToStep(1));
+    el.resendBtn.addEventListener('click', onResend);
+    bindOtp();
+
+    el.composerForm.addEventListener('submit', (e) => { e.preventDefault(); send(el.input.value); });
+    el.input.addEventListener('input', autoGrow);
+    el.input.addEventListener('keydown', (e) => {
+      // Desktop: Enter sends, Shift+Enter = new line. Phones: Enter = new line, use the send button.
+      if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && window.matchMedia('(pointer: fine)').matches) {
+        e.preventDefault(); send(el.input.value);
+      }
+    });
+
+    el.clearBtn.addEventListener('click', () => confirmTap('clear', S.confirmClear, () => {
+      history = []; saveHistory(); renderAll(); toast(S.cleared);
+    }));
+    el.logoutBtn.addEventListener('click', () => confirmTap('logout', S.confirmLogout, logout));
+    el.infoBtn.addEventListener('click', () => { if (el.legalDialog.showModal) el.legalDialog.showModal(); });
+    const menuBtn = $('menuBtn'), menuList = $('menuList');
+    // The menu is a <dialog> shown in the browser's top layer, so the chat can never paint above it
+    const closeMenu = () => { if (menuList.open) menuList.close(); };
+    menuBtn.addEventListener('click', () => { if (menuList.open) closeMenu(); else menuList.showModal(); });
+    menuList.addEventListener('click', closeMenu);   // any tap (an item or outside) closes it
+    menuList.addEventListener('close', () => menuBtn.setAttribute('aria-expanded', 'false'));
+    menuList.addEventListener('toggle', () => menuBtn.setAttribute('aria-expanded', String(menuList.open)));
+    $('langItem').addEventListener('click', toggleLang);
+    $('photoBtn').addEventListener('click', () => { if (!busy) $('photoInput').click(); });
+    $('photoInput').addEventListener('change', async (e) => {
+      const f = e.target.files && e.target.files[0]; e.target.value = '';
+      if (!f || busy || !session) return;
+      try {
+        const bmp = await createImageBitmap(f);
+        const k = Math.min(1, 1600 / Math.max(bmp.width, bmp.height));
+        const cv = document.createElement('canvas'); cv.width = Math.round(bmp.width * k); cv.height = Math.round(bmp.height * k);
+        cv.getContext('2d').drawImage(bmp, 0, 0, cv.width, cv.height);
+        const data = cv.toDataURL('image/jpeg', 0.85).split(',')[1];
+        const tk = Math.min(1, 360 / Math.max(bmp.width, bmp.height));
+        const tv = document.createElement('canvas'); tv.width = Math.round(bmp.width * tk); tv.height = Math.round(bmp.height * tk);
+        tv.getContext('2d').drawImage(bmp, 0, 0, tv.width, tv.height);
+        const m = { id: uid(), role: 'user', text: '\ud83d\udcf8 ' + S.photoSent, ts: new Date().toISOString(), thumb: tv.toDataURL('image/jpeg', 0.7) };   // thumbnail lives on screen only, never saved
+        history.push(m); saveHistory(); appendMessage(m);
+        deliver('captura', { mime: 'image/jpeg', data });
+      } catch (err) { toast(S.photoFail); }
+    });
+
+    $('micBtn').addEventListener('click', () => toggleMic($('micBtn'), el.input));
+
+    // iOS Safari does not shrink the layout when the keyboard opens: follow the visible area instead.
+    if (window.visualViewport) {
+      window.visualViewport.addEventListener('resize', () => {
+        const vv = window.visualViewport;
+        const keyboard = window.innerHeight - vv.height > 120;
+        el.app.style.height = keyboard ? vv.height + 'px' : '';
+        if (keyboard) { window.scrollTo(0, 0); scrollToBottom(); }
+      });
+    }
+
+    // Coming back to the app after a while: re-check the session
+    document.addEventListener('visibilitychange', () => { if (!document.hidden && session) refreshConfig(); });
+  }
+
+  /* ===================================================================
+     14. Start
+     =================================================================== */
+  function applyBranding() {
+    const name = CONFIG.BRAND_NAME;
+    document.title = S.pageTitle;
+    document.querySelectorAll('[data-brand-name]').forEach((n) => { n.textContent = name; });
+    document.querySelectorAll('[data-brand-mark]').forEach((n) => {
+      if (CONFIG.BRAND_LOGO_URL) {
+        const img = document.createElement('img');
+        img.src = CONFIG.BRAND_LOGO_URL; img.alt = '';
+        img.alt = 'pleko';
+        const by = document.createElement('span'); by.className = 'brand__by'; by.textContent = 'by';
+        n.textContent = ''; n.append(by, img);
+        if (n.parentElement) { n.parentElement.classList.add('brand--logo'); n.parentElement.append(n); }   // shows: Vestal by [pleko logo]
+      } else n.textContent = name.charAt(0).toLowerCase();
+    });
+  }
+
+  function applyStrings() {
+    document.querySelectorAll('[data-i18n]').forEach((n) => { if (S[n.dataset.i18n]) n.textContent = S[n.dataset.i18n]; });
+    document.querySelectorAll('[data-i18n-aria]').forEach((n) => { if (S[n.dataset.i18nAria]) n.setAttribute('aria-label', S[n.dataset.i18nAria]); });
+    document.querySelectorAll('[data-i18n-title]').forEach((n) => { if (S[n.dataset.i18nTitle]) n.title = S[n.dataset.i18nTitle]; });
+    document.querySelectorAll('[data-i18n-placeholder]').forEach((n) => { if (S[n.dataset.i18nPlaceholder]) n.placeholder = S[n.dataset.i18nPlaceholder]; });
+  }
+
+  function applyLegalLinks() {
+    document.querySelectorAll('[data-legal]').forEach((a) => {
+      a.href = a.dataset.legal === 'aviso' ? (lang === 'en' ? CONFIG.LEGAL_URL_EN : CONFIG.LEGAL_URL) : (lang === 'en' ? CONFIG.PRIVACY_URL_EN : CONFIG.PRIVACY_URL);
+      a.target = '_blank'; a.rel = 'noopener';
+    });
+    $('legalLinkAviso').href = lang === 'en' ? CONFIG.LEGAL_URL_EN : CONFIG.LEGAL_URL;
+    $('legalLinkPrivacy').href = lang === 'en' ? CONFIG.PRIVACY_URL_EN : CONFIG.PRIVACY_URL;
+  }
+
+  function registerServiceWorker() {
+    if (!('serviceWorker' in navigator)) return;
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('sw.js').catch(() => { /* needs https or localhost */ });
+    });
+  }
+
+  function init() {
+    applyBranding(); applyStrings(); applyLegalLinks(); updateLangButtons(); bindEvents(); initIosBanner();
+    document.querySelectorAll('[data-lang-toggle]').forEach((b) => b.addEventListener('click', toggleLang));
+    // Old-style links with ?token=... are not used any more: strip anything sensitive from the address bar just in case
+    if (/[?&](token|client_id|session_token)=/.test(window.location.search)) {
+      window.history.replaceState(null, '', window.location.pathname + window.location.hash);
+    }
+    session = readSession();
+    if (session) showPortal(); else showLogin();
+    registerServiceWorker();
+  }
+
+  init();
+})();

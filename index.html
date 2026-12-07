@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <!-- interactive-widget makes Android Chrome shrink the page when the keyboard opens -->
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+  <title>Asistente Vestal</title>
+  <meta name="description" content="Asistente privado de Vestal">
+  <!-- Private portal: keep it out of search engines -->
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="theme-color" content="#006565">
+
+  <!-- PWA / install -->
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="Vestal">
+
+  <link rel="stylesheet" href="styles.css?v=13">
+</head>
+<body>
+  <div class="app" id="app">
+
+    <!-- ============ iOS install banner (shown by app.js only on iOS Safari, not installed) ============ -->
+    <aside class="ios-banner" id="iosBanner" role="note" hidden>
+      <div class="ios-banner__text">
+        <strong data-i18n="iosTitle">Ponme en tu pantalla de inicio, ocupo muy poquito. Así recibirás avisos en iPhone:</strong>
+        <ol>
+          <li>
+            <span data-i18n="iosStep1a">Pulsa</span>
+            <svg class="ios-share" viewBox="0 0 24 24" aria-label="Compartir" role="img">
+              <path d="M12 3v12M7.5 7.5 12 3l4.5 4.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+              <path d="M8 10H6.5A1.5 1.5 0 0 0 5 11.5v8A1.5 1.5 0 0 0 6.5 21h11a1.5 1.5 0 0 0 1.5-1.5v-8A1.5 1.5 0 0 0 17.5 10H16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+            </svg>
+            <span data-i18n="iosStep1b">Compartir → «Añadir a pantalla de inicio».</span>
+          </li>
+          <li data-i18n="iosStep2">Abre la app desde tu pantalla de inicio.</li>
+        </ol>
+      </div>
+      <button class="icon-btn ios-banner__close" id="iosBannerClose" type="button" aria-label="Cerrar" data-i18n-aria="close">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+      </button>
+    </aside>
+
+    <!-- ============ Login: step 1 (email) and step 2 (6-digit code) ============ -->
+    <section class="login" id="loginView" hidden>
+      <div class="login__card">
+        <button class="lang-btn lang-btn--login" type="button" data-lang-toggle aria-label="Language / Idioma">EN</button>
+        <div class="brand brand--large">
+          <span class="brand__mark" data-brand-mark>p</span>
+          <span class="brand__name" data-brand-name>Vestal</span>
+        </div>
+
+        <p class="login__notice" id="loginNotice" role="status" hidden></p>
+
+        <!-- Step 1 -->
+        <form id="emailForm" class="login__step" novalidate>
+          <h1 class="login__title" data-i18n="loginTitle">Acceso al portal de cliente</h1>
+          <p class="login__lead" data-i18n="emailLead">Escribe el email con el que te invitamos para recibir tu código de acceso.</p>
+          <label class="field">
+            <span class="field__label" data-i18n="emailLabel">Email</span>
+            <input class="field__input" id="emailInput" name="email" type="email" required
+                   autocomplete="email" autocapitalize="off" autocorrect="off" spellcheck="false"
+                   inputmode="email" placeholder="nombre@empresa.com">
+          </label>
+          <p class="login__error" id="emailError" role="alert" hidden></p>
+          <button class="btn btn--primary btn--block" id="emailSubmit" type="submit" data-i18n="emailSubmit">Enviar código de acceso</button>
+          <p class="login__hint" data-i18n="noAccess">¿Aún no tienes acceso? Escribe a Alexandros.</p>
+        </form>
+
+        <!-- Step 2 -->
+        <form id="otpForm" class="login__step" novalidate hidden>
+          <h1 class="login__title" data-i18n="otpTitle">Introduce tu código</h1>
+          <p class="login__lead"><span data-i18n="otpLead">Te lo hemos enviado a</span> <strong id="otpEmail"></strong></p>
+          <div class="otp" id="otpBoxes" role="group" aria-label="Código de 6 dígitos" data-i18n-aria="otpAria">
+            <input class="otp__box" inputmode="numeric" pattern="[0-9]*" autocomplete="one-time-code" aria-label="Dígito 1">
+            <input class="otp__box" inputmode="numeric" pattern="[0-9]*" autocomplete="off" aria-label="Dígito 2">
+            <input class="otp__box" inputmode="numeric" pattern="[0-9]*" autocomplete="off" aria-label="Dígito 3">
+            <input class="otp__box" inputmode="numeric" pattern="[0-9]*" autocomplete="off" aria-label="Dígito 4">
+            <input class="otp__box" inputmode="numeric" pattern="[0-9]*" autocomplete="off" aria-label="Dígito 5">
+            <input class="otp__box" inputmode="numeric" pattern="[0-9]*" autocomplete="off" aria-label="Dígito 6">
+          </div>
+          <p class="login__error" id="otpError" role="alert" hidden></p>
+          <button class="btn btn--primary btn--block" id="otpSubmit" type="submit" data-i18n="otpSubmit">Entrar</button>
+          <div class="login__links">
+            <button class="link-btn" id="changeEmail" type="button" data-i18n="changeEmail">Cambiar email</button>
+            <button class="link-btn" id="resendBtn" type="button" disabled>Reenviar código</button>
+          </div>
+        </form>
+
+        <footer class="login__legal">
+          <a href="#" data-legal="aviso" data-i18n="legalNotice">Aviso Legal</a>
+          <span aria-hidden="true">·</span>
+          <a href="#" data-legal="privacidad" data-i18n="privacy">Política de Privacidad</a>
+          <p class="login__legal-note" data-i18n="storageNote">Este portal usa solo almacenamiento local del navegador (localStorage), estrictamente necesario para mantener tu sesión. No usa cookies de seguimiento ni de terceros.</p>
+        </footer>
+      </div>
+    </section>
+
+    <!-- ============ Chat portal ============ -->
+    <section class="portal" id="portalView" hidden>
+      <header class="topbar">
+        <div class="brand">
+          <span class="brand__mark" data-brand-mark>p</span>
+        </div>
+
+        <div class="workspace" id="workspaceBadge">
+          <span class="workspace__title" id="botTitle">—</span>
+          <span class="workspace__sub" id="clientName"></span>
+        </div>
+
+        <div class="topbar__actions">
+          <button class="icon-btn" id="pushBtn" type="button" hidden
+                  aria-label="Activar avisos" data-i18n-aria="pushEnable" title="Activar avisos" data-i18n-title="pushEnable">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16V11a6 6 0 1 1 12 0v5l1.5 2h-15L6 16Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M10 20a2 2 0 0 0 4 0" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
+          </button>
+          <div class="menu">
+            <button class="icon-btn" id="menuBtn" type="button" aria-haspopup="true" aria-expanded="false"
+                    aria-label="Ajustes" data-i18n-aria="settings" title="Ajustes" data-i18n-title="settings">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M12 3v2.2M12 18.8V21M4.6 7.5l1.9 1.1M17.5 15.4l1.9 1.1M4.6 16.5l1.9-1.1M17.5 8.6l1.9-1.1" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
+            </button>
+            <dialog class="menu__list" id="menuList" role="menu">
+              <button class="menu__item" id="langItem" type="button" role="menuitem">English</button>
+              <button class="menu__item" id="infoBtn" type="button" role="menuitem" data-i18n="infoLabel">Información legal</button>
+              <button class="menu__item" id="clearBtn" type="button" role="menuitem" data-i18n="clearChat">Limpiar chat</button>
+              <button class="menu__item menu__item--exit" id="logoutBtn" type="button" role="menuitem" data-i18n="logout">Cerrar sesión</button>
+              <span class="menu__ver">v23</span>
+            </dialog>
+          </div>
+        </div>
+      </header>
+
+      <main class="chat" id="chat" aria-live="polite" aria-relevant="additions">
+        <div class="chat__inner" id="messages">
+          <!-- Messages are inserted here by app.js -->
+        </div>
+      </main>
+
+      <footer class="composer">
+        <div class="chips" id="chips" role="list"></div>
+        <form class="composer__form" id="composerForm">
+          <label class="visually-hidden" for="input" data-i18n="inputLabel">Escribe tu mensaje</label>
+          <button class="icon-btn" id="photoBtn" type="button" hidden aria-label="Subir captura" title="Subir captura">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l1.5-2h7L17 8h3v11H4Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><circle cx="12" cy="13" r="3.2" fill="none" stroke="currentColor" stroke-width="1.7"/></svg>
+          </button>
+          <button class="icon-btn" id="micBtn" type="button" hidden aria-label="Grabar voz" title="Grabar voz">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3.5" width="6" height="11" rx="3" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
+          </button>
+          <input type="file" id="photoInput" accept="image/*" hidden>
+          <textarea class="composer__input" id="input" rows="1" maxlength="4000"
+                    placeholder="Escribe tu mensaje…" data-i18n-placeholder="inputPlaceholder"></textarea>
+          <button class="send-btn" id="sendBtn" type="submit" aria-label="Enviar" data-i18n-aria="send">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h13M13 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </button>
+        </form>
+      </footer>
+    </section>
+
+    <!-- Legal / privacy drawer -->
+    <dialog class="legal" id="legalDialog" aria-labelledby="legalTitle">
+      <form method="dialog" class="legal__box">
+        <h2 id="legalTitle" data-i18n="legalTitle">Información legal y privacidad</h2>
+        <p data-i18n="storageNote">Este portal usa solo almacenamiento local del navegador (localStorage), estrictamente necesario para mantener tu sesión. No usa cookies de seguimiento ni de terceros.</p>
+        <p data-i18n="legalHistory">Tu historial de chat se guarda solo en este dispositivo y se borra al cerrar sesión.</p>
+        <ul class="legal__links">
+          <li><a id="legalLinkAviso" href="#" target="_blank" rel="noopener" data-i18n="legalNotice">Aviso Legal</a></li>
+          <li><a id="legalLinkPrivacy" href="#" target="_blank" rel="noopener" data-i18n="privacy">Política de Privacidad</a></li>
+        </ul>
+        <button class="btn btn--primary" value="close" data-i18n="close">Cerrar</button>
+      </form>
+    </dialog>
+
+    <!-- Small toast for short status messages -->
+    <div class="toast" id="toast" role="status" hidden></div>
+  </div>
+
+  <noscript>Este portal necesita JavaScript.</noscript>
+  <script src="app.js?v=22" defer></script>
+</body>
+</html>

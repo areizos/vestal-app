@@ -13,7 +13,7 @@
 
   // Build number of THIS copy of the app. Must match version.json on every deploy
   // (run: python3 tools/bump-build.py, which updates every place at once).
-  const APP_BUILD = 32;
+  const APP_BUILD = 34;
 
   /* ===================================================================
      1. SETTINGS: the only block you normally need to edit
@@ -1205,7 +1205,10 @@
     menuList.addEventListener('close', () => menuBtn.setAttribute('aria-expanded', 'false'));
     menuList.addEventListener('toggle', () => menuBtn.setAttribute('aria-expanded', String(menuList.open)));
     $('langItem').addEventListener('click', toggleLang);
+    // The two round buttons live on every screen: switch to the chat first so the answer is visible
+    const toChat = () => { if (el.panel && !el.panel.hidden) closePanel(); const gp = $('guestsPanel'); if (gp && !gp.hidden) closeGuests(); };
     $('photoBtn').addEventListener('click', () => { if (!busy) $('photoInput').click(); });
+    $('fabPhoto').addEventListener('click', () => { if (busy) return; toChat(); $('photoInput').click(); });
     $('photoInput').addEventListener('change', async (e) => {
       const f = e.target.files && e.target.files[0]; e.target.value = '';
       if (!f || busy || !session) return;
@@ -1225,6 +1228,13 @@
     });
 
     $('micBtn').addEventListener('click', () => toggleMic($('micBtn'), el.input));
+    $('fabMic').addEventListener('click', () => { toChat(); toggleMic($('micBtn'), el.input); });   // recording state shows on the chat's mic
+
+    // Round buttons: only on the screens where the message box is hidden
+    const composerEl = document.querySelector('.composer');
+    const syncFabs = () => { document.body.classList.toggle('panel-open', composerEl.hidden); };   // the message box is hidden on the other screens
+    new MutationObserver(syncFabs).observe(composerEl, { attributes: true, attributeFilter: ['hidden'] });
+    syncFabs();
 
     // iOS Safari does not shrink the layout when the keyboard opens: follow the visible area instead.
     if (window.visualViewport) {
@@ -1232,6 +1242,7 @@
         const vv = window.visualViewport;
         const keyboard = window.innerHeight - vv.height > 120;
         el.app.style.height = keyboard ? vv.height + 'px' : '';
+        document.body.classList.toggle('kb-open', keyboard);   // hide the round buttons while typing
         if (keyboard) { window.scrollTo(0, 0); scrollToBottom(); }
       });
     }

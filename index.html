@@ -22,7 +22,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="Vestal Hoy">
 
-  <link rel="stylesheet" href="styles.css?v=32">
+  <link rel="stylesheet" href="styles.css?v=34">
 </head>
 <body>
   <div class="app" id="app">
@@ -140,7 +140,7 @@
               <button class="menu__item" id="infoBtn" type="button" role="menuitem" data-i18n="infoLabel">Información legal</button>
               <button class="menu__item" id="clearBtn" type="button" role="menuitem" data-i18n="clearChat">Limpiar chat</button>
               <button class="menu__item menu__item--exit" id="logoutBtn" type="button" role="menuitem" data-i18n="logout">Cerrar sesión</button>
-              <span class="menu__ver">v32</span>
+              <span class="menu__ver">v34</span>
             </dialog>
           </div>
         </div>
@@ -223,6 +223,14 @@
           </button>
         </form>
       </footer>
+
+      <!-- Round shortcuts on Calendario / Limpieza / Huéspedes only (the chat has them in the message box) -->
+      <button class="fab fab--left" id="fabPhoto" type="button" aria-label="Subir captura" title="Subir captura">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l1.5-2h7L17 8h3v11H4Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><circle cx="12" cy="13" r="3.2" fill="none" stroke="currentColor" stroke-width="1.7"/></svg>
+          </button>
+      <button class="fab fab--right" id="fabMic" type="button" aria-label="Grabar voz" title="Grabar voz">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3.5" width="6" height="11" rx="3" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
+          </button>
     </section>
 
     <!-- First-run walkthrough: add to home screen + subscribe to the two calendars. Links come from n8n after sign-in, never from this repo. -->
@@ -258,6 +266,6 @@
   </div>
 
   <noscript>Este portal necesita JavaScript.</noscript>
-  <script src="app.js?v=32" defer></script>
+  <script src="app.js?v=34" defer></script>
 </body>
 </html>

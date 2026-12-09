@@ -79,10 +79,16 @@ svg { display: block; }
 .brand--large .brand__name { font-size: 1.6rem; }
 /* Logo image mode: the wordmark replaces the square mark and the name */
 /* "Vestal by [pleko logo]": the name stays, the logo sits small after it */
-.brand--logo .brand__mark { display: inline-flex; align-items: center; gap: .3rem; width: auto; height: auto; background: none; border-radius: 0; overflow: visible; color: inherit; font-size: .75rem; opacity: .75; }
-.brand--logo .brand__mark img { display: block; width: auto; height: 14px; max-width: 100%; object-fit: contain; }
-.brand--logo.brand--large .brand__mark { width: auto; height: auto; font-size: .9rem; }
-.brand--logo.brand--large .brand__mark img { height: 20px; }
+/* "Vestal" first, then a small, quiet "by pleko" signature underneath */
+.brand--logo { flex-direction: column; align-items: flex-start; gap: .4rem; }
+.brand--logo .brand__mark,
+.powered { display: inline-flex; align-items: baseline; gap: .28rem; width: auto; height: auto; background: none; border-radius: 0; overflow: visible;
+  font: 400 .68rem/1 var(--font-ui); letter-spacing: .02em; color: var(--text-muted); opacity: .8; }
+.brand--logo .brand__mark img,
+.powered img { display: block; width: auto; height: 12px; object-fit: contain; align-self: center; }
+.brand--logo.brand--large .brand__mark { font-size: .75rem; }
+.brand--logo.brand--large .brand__mark img { height: 15px; }
+.powered { margin-top: .2rem; }
 
 /* ---------- Buttons ---------- */
 .btn {

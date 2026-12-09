@@ -19,7 +19,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="Vestal">
 
-  <link rel="stylesheet" href="styles.css?v=24">
+  <link rel="stylesheet" href="styles.css?v=25">
 </head>
 <body>
   <div class="app" id="app">
@@ -103,13 +103,10 @@
     <!-- ============ Chat portal ============ -->
     <section class="portal" id="portalView" hidden>
       <header class="topbar">
-        <div class="brand">
-          <span class="brand__mark" data-brand-mark>p</span>
-        </div>
-
         <div class="workspace" id="workspaceBadge">
           <span class="workspace__title" id="botTitle">—</span>
-          <span class="workspace__sub" id="clientName"></span>
+          <span class="workspace__sub" id="clientName" hidden></span>
+          <span class="powered" aria-label="by pleko"><span class="powered__by">by</span><img src="icons/pleko-logo.png" alt="pleko"></span>
         </div>
 
         <div class="topbar__actions">
@@ -127,7 +124,7 @@
               <button class="menu__item" id="infoBtn" type="button" role="menuitem" data-i18n="infoLabel">Información legal</button>
               <button class="menu__item" id="clearBtn" type="button" role="menuitem" data-i18n="clearChat">Limpiar chat</button>
               <button class="menu__item menu__item--exit" id="logoutBtn" type="button" role="menuitem" data-i18n="logout">Cerrar sesión</button>
-              <span class="menu__ver">v24</span>
+              <span class="menu__ver">v25</span>
             </dialog>
           </div>
         </div>
@@ -178,6 +175,6 @@
   </div>
 
   <noscript>Este portal necesita JavaScript.</noscript>
-  <script src="app.js?v=24" defer></script>
+  <script src="app.js?v=25" defer></script>
 </body>
 </html>

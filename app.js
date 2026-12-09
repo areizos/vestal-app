@@ -13,7 +13,7 @@
 
   // Build number of THIS copy of the app. Must match version.json on every deploy
   // (run: python3 tools/bump-build.py, which updates every place at once).
-  const APP_BUILD = 46;
+  const APP_BUILD = 47;
 
   /* ===================================================================
      1. SETTINGS: the only block you normally need to edit
@@ -90,6 +90,7 @@
       photoSent: 'Captura enviada', photoFail: 'No he podido leer esa imagen.', micSent: 'Nota de voz enviada', transcribing: 'Transcribiendo…', micNone: 'No te he entendido. Prueba otra vez.', fixHint: 'Dime qué dato corregir: escribe o usa el micro.', fixMic: 'Dictar', fixApply: 'Aplicar', fixCancel: 'Cancelar', fixPlaceholder: 'Ej.: el pasaporte es X1234567', micFail: 'No puedo usar el micrófono. Revisa el permiso en Ajustes.',
       wsVestal: 'Vestal (prueba)', wsMine: 'Mi email', wsOnVestal: 'Vestal: datos inventados', wsOnMine: 'Mi email',
       logout: 'Cerrar sesión',
+      demoBanner: 'MODO DEMO · no se guarda ni se envía nada', demoExit: 'Salir', demoBlocked: 'Modo demo: no se ha guardado ni enviado nada.', demoOn: 'Modo demo activado', demoOff: 'Modo demo desactivado',
       inputLabel: 'Escribe tu mensaje',
       inputPlaceholder: 'Escribe tu mensaje…',
       send: 'Enviar',
@@ -150,6 +151,7 @@
       photoSent: 'Screenshot sent', photoFail: 'I could not read that image.', micSent: 'Voice note sent', transcribing: 'Transcribing…', micNone: 'I did not catch that. Try again.', fixHint: 'Tell me what to correct: type it or use the mic.', fixMic: 'Dictate', fixApply: 'Apply', fixCancel: 'Cancel', fixPlaceholder: 'E.g. the passport is X1234567', micFail: 'I cannot use the microphone. Check the permission in Settings.',
       wsVestal: 'Vestal (test)', wsMine: 'My email', wsOnVestal: 'Vestal: invented data', wsOnMine: 'My email',
       logout: 'Sign out',
+      demoBanner: 'DEMO MODE · nothing is saved or sent', demoExit: 'Exit', demoBlocked: 'Demo mode: nothing was saved or sent.', demoOn: 'Demo mode on', demoOff: 'Demo mode off',
       inputLabel: 'Type your message',
       inputPlaceholder: 'Type your message\u2026',
       send: 'Send',
@@ -260,9 +262,24 @@
     constructor(msg, canRetry = true) { super(msg); this.canRetry = canRetry; }
   }
 
+  // Demo mode: real data stays visible, but every save/send is blocked (hidden switch: tap the title 3 times)
+  let demoMode = false;
+  try { demoMode = localStorage.getItem('vestal-demo') === '1'; } catch { /* storage blocked */ }
+  function applyDemo() {
+    document.body.classList.toggle('demo', demoMode);
+    const b = document.getElementById('demoBanner'); if (b) b.hidden = !demoMode;
+    const t = document.getElementById('demoText'); if (t) t.textContent = S.demoBanner || '';
+    const x = document.getElementById('demoExit'); if (x) x.textContent = S.demoExit || '';
+  }
+  function setDemo(on) {
+    demoMode = on; try { localStorage.setItem('vestal-demo', on ? '1' : '0'); } catch { /* ignore */ }
+    applyDemo(); toast(on ? S.demoOn : S.demoOff);
+  }
+
   // Returns { status, data }. Throws PortalError only for "could not reach the server" (timeout/offline).
   async function api(url, { method = 'POST', body, token } = {}) {
     if (!url) throw new PortalError(S.errNotConfigured, false);
+    if (demoMode && ((url === CONFIG.N8N_CHAT_URL && body && body.action) || url === CONFIG.N8N_PUSH_REGISTER_URL)) throw new PortalError(S.demoBlocked, false);   // demo mode: nothing is saved or sent
     const headers = {};
     if (body !== undefined) headers['Content-Type'] = 'application/json';
     if (token) headers['Authorization'] = 'Bearer ' + token;
@@ -724,6 +741,7 @@
   async function cardAction(c, act, cardEl, btn) {
     if (!session || btn.disabled) return;
     if (act.id === 'corregir' && c.data) { openFixForm(c, cardEl); return; }
+    if (demoMode) { toast(S.demoBlocked); return; }
     cardEl.querySelectorAll('button').forEach((x) => { x.disabled = true; });
     try {
       const { status, data } = await api(CONFIG.N8N_CHAT_URL, {
@@ -1236,6 +1254,15 @@
     const syncTopbar = () => document.documentElement.style.setProperty('--topbar-h', topbarEl.offsetHeight + 'px');
     if (window.ResizeObserver) new ResizeObserver(syncTopbar).observe(topbarEl);
     syncTopbar();
+
+    // Demo mode: tap the "Vestal" title 3 times to switch it on/off; the banner's Salir button also turns it off
+    let titleTaps = [];
+    el.botTitle.addEventListener('click', () => {
+      const now = Date.now(); titleTaps = titleTaps.filter((t) => now - t < 1200); titleTaps.push(now);
+      if (titleTaps.length >= 3) { titleTaps = []; setDemo(!demoMode); }
+    });
+    document.getElementById('demoExit').addEventListener('click', () => setDemo(false));
+    applyDemo();
 
     // Round buttons: only on the screens where the message box is hidden
     const composerEl = document.querySelector('.composer');

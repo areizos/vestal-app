@@ -447,3 +447,18 @@ dialog.menu__list::backdrop { background: transparent; }
 .month__n--in { color: #1A7F4B; }
 .month__n--out { color: #B42318; }
 .cal-row--stay .cal-row__room::before { content: "🛏️ "; }
+
+/* ---------- First-run walkthrough (home screen + calendars) ---------- */
+.setup__step { font: 600 .75rem/1 var(--font-ui); color: var(--text-muted); text-transform: uppercase; letter-spacing: .06em; }
+.setup ol { margin: 0 0 .2rem; padding-left: 1.2rem; display: grid; gap: .4rem; font-size: .92rem; }
+.setup p { line-height: 1.45; }
+.setup__tip { font-size: .85rem; color: var(--text-muted); }
+.setup__warn { font-size: .85rem; background: #FFF4E5; border-radius: 8px; padding: .55rem .7rem; }
+.setup__nav { display: flex; gap: .6rem; justify-content: flex-end; }
+.setup__skip { appearance: none; border: 0; background: transparent; color: var(--text-muted); font: 500 .85rem/1 var(--font-ui); cursor: pointer; text-decoration: underline; justify-self: center; padding: .3rem; }
+.setup__cal { border: 1px solid var(--border); border-radius: var(--radius-sm); padding: .7rem .8rem; display: grid; gap: .5rem; }
+.setup__cal strong { display: flex; align-items: center; gap: .5rem; }
+.setup__dot { width: .75rem; height: .75rem; border-radius: 50%; display: inline-block; }
+.setup__btns { display: flex; gap: .5rem; flex-wrap: wrap; }
+.setup__btns .btn { padding: .5rem .8rem; font-size: .88rem; text-decoration: none; color: inherit; }
+.setup__btns a.btn--primary { color: var(--accent-contrast); }

@@ -397,3 +397,53 @@ dialog.menu__list::backdrop { background: transparent; }
 
 .card__fix { margin-top: 10px; display: grid; gap: 8px; }
 .card__fix textarea { width: 100%; box-sizing: border-box; font: inherit; padding: 10px 12px; border: 1px solid var(--border, #d9d4cc); border-radius: 10px; background: #fff; resize: vertical; }
+
+/* ---------- Top bar: Calendario / Limpieza buttons (centre) ---------- */
+.views { display: flex; gap: .25rem; margin: 0 auto; }
+.view-btn {
+  appearance: none; border: 1px solid transparent; background: transparent; cursor: pointer; color: var(--text-muted);
+  display: inline-flex; flex-direction: column; align-items: center; gap: .1rem; padding: .25rem .55rem; border-radius: 10px;
+  font: 500 .66rem/1.1 var(--font-ui); letter-spacing: .01em;
+}
+.view-btn svg { width: 21px; height: 21px; }
+.view-btn:hover { color: var(--text); background: var(--accent-soft); }
+.view-btn[aria-pressed="true"] { color: var(--accent); background: var(--accent-soft); border-color: rgba(0,101,101,.15); }
+.topbar__actions { margin-left: 0; }
+
+/* ---------- Calendar / cleaning panel ---------- */
+.panel { flex: 1; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; }
+.panel__inner { max-width: var(--max-width); margin: 0 auto; padding: 1rem max(.9rem, env(safe-area-inset-right)) 2rem max(.9rem, env(safe-area-inset-left)); display: grid; gap: .7rem; }
+.panel__head { display: flex; align-items: center; justify-content: space-between; }
+.panel__title { margin: 0; font: 600 1.25rem/1.2 var(--font-display); }
+.panel__note { margin: 0; font-size: .78rem; color: var(--text-muted); background: var(--accent-soft); border-radius: 8px; padding: .4rem .6rem; }
+.seg { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; background: #EEF1F0; border-radius: 10px; padding: 3px; gap: 3px; }
+.seg button { appearance: none; border: 0; background: transparent; border-radius: 8px; padding: .45rem .3rem; font: 500 .88rem/1 var(--font-ui); color: var(--text-muted); cursor: pointer; }
+.seg button[aria-pressed="true"] { background: var(--surface); color: var(--text); box-shadow: 0 1px 3px rgba(0,0,0,.08); }
+.seg--small button { padding: .35rem .3rem; font-size: .8rem; }
+.pnav { display: flex; align-items: center; justify-content: space-between; }
+.pnav .icon-btn { font-size: 1.4rem; line-height: 1; }
+.pnav__label { appearance: none; border: 0; background: none; font: 600 .98rem/1.2 var(--font-ui); color: var(--text); cursor: pointer; }
+.cal-day { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: .65rem .75rem; display: grid; gap: .35rem; }
+.cal-day--today { border-color: var(--accent); }
+.cal-day__h { display: flex; justify-content: space-between; align-items: baseline; font: 600 .9rem/1.2 var(--font-ui); }
+.cal-day__h small { font-weight: 400; color: var(--text-muted); text-transform: none; }
+.cal-group { font: 600 .72rem/1 var(--font-ui); color: var(--text-muted); text-transform: uppercase; letter-spacing: .05em; margin-top: .25rem; }
+.cal-row { display: flex; gap: .5rem; align-items: baseline; font-size: .9rem; }
+.cal-row__room { flex: none; min-width: 5.2rem; font-weight: 600; }
+.cal-row__who { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cal-row__id { flex: none; font: .72rem var(--font-mono); color: var(--text-muted); }
+.cal-row--in .cal-row__room::before { content: "🟢↓ "; }
+.cal-row--out .cal-row__room::before { content: "🔴↑ "; }
+.cal-row--stay { color: var(--text-muted); }
+.cal-empty { color: var(--text-muted); font-size: .88rem; margin: 0; }
+.tag { font: 600 .66rem/1 var(--font-ui); padding: .2rem .35rem; border-radius: 6px; background: #FDECEA; color: #B42318; margin-left: .3rem; }
+.month { display: grid; grid-template-columns: repeat(7, 1fr); gap: 3px; }
+.month__dow { font: 600 .68rem/1 var(--font-ui); color: var(--text-muted); text-align: center; padding: .3rem 0; text-transform: uppercase; }
+.month__cell { appearance: none; border: 1px solid var(--border); background: var(--surface); border-radius: 8px; min-height: 52px; padding: .25rem; text-align: left; cursor: pointer; display: flex; flex-direction: column; gap: 2px; font: 500 .78rem/1 var(--font-ui); color: var(--text); }
+.month__cell--out { visibility: hidden; }
+.month__cell--today { border-color: var(--accent); }
+.month__cell--busy { background: #F4FAF8; }
+.month__n { font-size: .68rem; line-height: 1.2; }
+.month__n--in { color: #1A7F4B; }
+.month__n--out { color: #B42318; }
+.cal-row--stay .cal-row__room::before { content: "🛏️ "; }

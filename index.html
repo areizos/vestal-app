@@ -19,7 +19,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="Vestal Hoy">
 
-  <link rel="stylesheet" href="styles.css?v=28">
+  <link rel="stylesheet" href="styles.css?v=29">
 </head>
 <body>
   <div class="app" id="app">
@@ -109,26 +109,63 @@
           <span class="powered" aria-label="by pleko"><span class="powered__by">by</span><img src="icons/pleko-logo.png" alt="pleko"></span>
         </div>
 
-        <div class="topbar__actions">
-          <button class="icon-btn" id="pushBtn" type="button" hidden
-                  aria-label="Activar avisos" data-i18n-aria="pushEnable" title="Activar avisos" data-i18n-title="pushEnable">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16V11a6 6 0 1 1 12 0v5l1.5 2h-15L6 16Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M10 20a2 2 0 0 0 4 0" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
+        <nav class="views" aria-label="Vistas">
+          <button class="view-btn" id="calBtn" type="button" aria-pressed="false">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M3.5 10h17M8 3v4M16 3v4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
+            <span>Calendario</span>
           </button>
+          <button class="view-btn" id="cleanBtn" type="button" aria-pressed="false">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 3.5 10 12M7 12h7.5l1.5 8.5H5.5Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"/><path d="M9 16.5v4M12.5 16.5v4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+            <span>Limpieza</span>
+          </button>
+        </nav>
+
+        <div class="topbar__actions">
           <div class="menu">
             <button class="icon-btn" id="menuBtn" type="button" aria-haspopup="true" aria-expanded="false"
                     aria-label="Ajustes" data-i18n-aria="settings" title="Ajustes" data-i18n-title="settings">
-              <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M12 3v2.2M12 18.8V21M4.6 7.5l1.9 1.1M17.5 15.4l1.9 1.1M4.6 16.5l1.9-1.1M17.5 8.6l1.9-1.1" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10.3 3h3.4l.5 2.4 1.6.9 2.3-.8 1.7 2.9-1.8 1.6v1.9l1.8 1.6-1.7 2.9-2.3-.8-1.6.9-.5 2.4h-3.4l-.5-2.4-1.6-.9-2.3.8-1.7-2.9 1.8-1.6v-1.9L4.2 8.4l1.7-2.9 2.3.8 1.6-.9Z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><circle cx="12" cy="12" r="2.8" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>
             </button>
             <dialog class="menu__list" id="menuList" role="menu">
+              <button class="menu__item" id="pushBtn" type="button" role="menuitem" hidden>Activar avisos</button>
               <button class="menu__item" id="langItem" type="button" role="menuitem" hidden>English</button>
               <button class="menu__item" id="infoBtn" type="button" role="menuitem" data-i18n="infoLabel">Información legal</button>
               <button class="menu__item" id="clearBtn" type="button" role="menuitem" data-i18n="clearChat">Limpiar chat</button>
               <button class="menu__item menu__item--exit" id="logoutBtn" type="button" role="menuitem" data-i18n="logout">Cerrar sesión</button>
-              <span class="menu__ver">v28</span>
+              <span class="menu__ver">v29</span>
             </dialog>
           </div>
         </div>
       </header>
+
+      <!-- Calendar / cleaning view (replaces the chat while open). Guest data is kept in memory only, never saved on the phone. -->
+      <section class="panel" id="panel" hidden aria-live="polite">
+        <div class="panel__inner">
+          <div class="panel__head">
+            <h2 class="panel__title" id="panelTitle">Calendario</h2>
+            <button class="icon-btn" id="panelClose" type="button" aria-label="Volver al chat" title="Volver al chat">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+            </button>
+          </div>
+          <div class="seg" id="rangeSeg" role="group" aria-label="Periodo">
+            <button type="button" data-range="day">Día</button>
+            <button type="button" data-range="week">Semana</button>
+            <button type="button" data-range="month">Mes</button>
+          </div>
+          <div class="seg seg--small" id="bldSeg" role="group" aria-label="Edificio">
+            <button type="button" data-bld="">Todos</button>
+            <button type="button" data-bld="Domo">Domo</button>
+            <button type="button" data-bld="Classic">Classic</button>
+          </div>
+          <div class="pnav">
+            <button class="icon-btn" id="prevBtn" type="button" aria-label="Anterior">‹</button>
+            <button class="pnav__label" id="todayBtn" type="button" title="Ir a hoy"></button>
+            <button class="icon-btn" id="nextBtn" type="button" aria-label="Siguiente">›</button>
+          </div>
+          <p class="panel__note" id="panelNote" hidden></p>
+          <div id="panelBody"></div>
+        </div>
+      </section>
 
       <main class="chat" id="chat" aria-live="polite" aria-relevant="additions">
         <div class="chat__inner" id="messages">
@@ -175,6 +212,6 @@
   </div>
 
   <noscript>Este portal necesita JavaScript.</noscript>
-  <script src="app.js?v=28" defer></script>
+  <script src="app.js?v=29" defer></script>
 </body>
 </html>

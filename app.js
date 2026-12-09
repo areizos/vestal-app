@@ -13,7 +13,7 @@
 
   // Build number of THIS copy of the app. Must match version.json on every deploy
   // (run: python3 tools/bump-build.py, which updates every place at once).
-  const APP_BUILD = 28;
+  const APP_BUILD = 29;
 
   /* ===================================================================
      1. SETTINGS: the only block you normally need to edit
@@ -28,6 +28,7 @@
     N8N_AUTH_VERIFY_URL: 'https://n8n-t5ly.srv2030958.hstgr.cloud/webhook/vestal-app-auth-verify',       // .../webhook/portal-auth-verify    (email + code in, session token out)
     N8N_CONFIG_URL: 'https://n8n-t5ly.srv2030958.hstgr.cloud/webhook/vestal-app-config',            // .../webhook/portal-config         (workspace details, checks the session)
     N8N_CHAT_URL: 'https://n8n-t5ly.srv2030958.hstgr.cloud/webhook/vestal-app-router',              // .../webhook/portal-router         (chat messages)
+    N8N_CALENDAR_URL: 'https://n8n-t5ly.srv2030958.hstgr.cloud/webhook/vestal-app-calendar',          // bookings for Calendario / Limpieza (session checked)
     N8N_PUSH_REGISTER_URL: 'https://n8n-t5ly.srv2030958.hstgr.cloud/webhook/vestal-app-push-register',     // .../webhook/portal-push-register  (phone notifications; optional)
     VAPID_PUBLIC_KEY: 'BHB-m0VJrrT1SXSj2mo1PJsmT1Tr_zfMAl_Ivnffa-MV-rhnmFIHsAZ6RMfq7qSiQgibXtfWQr89l3PB7vLfiGQ',          // the PUBLIC key only. Never paste the private key anywhere in this folder.
 
@@ -313,6 +314,7 @@
   let cooldownTimer = null;
 
   function showLogin(notice) {
+    if (typeof cal !== 'undefined') { cal.data = null; closePanel(); }   // forget guest data on sign-out
     el.portalView.hidden = true; el.loginView.hidden = false;
     setText(el.loginNotice, notice);
     goToStep(1);
@@ -1133,6 +1135,165 @@
     window.addEventListener('pageshow', (e) => { if (e.persisted) checkForUpdate(); });
   }
 
+  /* ===================================================================
+     Calendario / Limpieza
+     Bookings come from n8n (session checked there). They live in memory
+     only: nothing about guests is written to the phone's storage.
+     =================================================================== */
+  const cal = { mode: '', range: 'week', bld: '', cursor: null, data: null, test: false, loadedAt: 0 };
+  const DAY = 86400000;
+  const pad2 = (n) => String(n).padStart(2, '0');
+  const isoOf = (d) => d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate());
+  const dateOf = (iso) => { const [y, m, d] = iso.split('-').map(Number); return new Date(y, m - 1, d); };
+  const todayIso = () => isoOf(new Date());
+  const addDays = (iso, n) => { const d = dateOf(iso); d.setDate(d.getDate() + n); return isoOf(d); };
+  const fmt = (iso, opts) => { const t = dateOf(iso).toLocaleDateString('es-ES', opts).replace('.', ''); return t.charAt(0).toUpperCase() + t.slice(1); };
+  const esc = (t) => String(t == null ? '' : t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const roomLabel = (b) => (b.edificio === 'Domo' ? 'Domo ' + b.habitacion : (b.habitacion || b.edificio));
+
+  async function loadBookings(force) {
+    if (!force && cal.data && Date.now() - cal.loadedAt < 60000) return true;
+    const body = $('panelBody');
+    if (!cal.data) body.innerHTML = '<p class="cal-empty">Cargando…</p>';
+    try {
+      const { status, data } = await api(CONFIG.N8N_CALENDAR_URL, { token: session.session_token, body: {} });
+      if (status === 401) { closePanel(); expireSession(); return false; }
+      if (status < 200 || status >= 300 || !data || !Array.isArray(data.bookings)) throw new PortalError(S.errNetwork || 'Error');
+      cal.data = data.bookings.filter((b) => /^\d{4}-\d{2}-\d{2}$/.test(b.entrada) && /^\d{4}-\d{2}-\d{2}$/.test(b.salida));
+      cal.test = !!data.test; cal.loadedAt = Date.now();
+      return true;
+    } catch (e) {
+      if (!cal.data) body.innerHTML = '<p class="cal-empty">No he podido cargar las reservas. Comprueba la conexión y vuelve a intentarlo.</p>';
+      return !!cal.data;
+    }
+  }
+
+  function bookingsFiltered() { return (cal.data || []).filter((b) => !cal.bld || b.edificio === cal.bld); }
+
+  // What happens on one day: arrivals, departures and who stays
+  function dayInfo(iso) {
+    const list = bookingsFiltered();
+    const ins = list.filter((b) => b.entrada === iso);
+    const outs = list.filter((b) => b.salida === iso);
+    const stays = list.filter((b) => b.entrada < iso && b.salida > iso);
+    return { ins, outs, stays };
+  }
+
+  function rowHtml(b, kind, extra) {
+    const who = esc(b.huesped || '') + (b.pers ? ' · ' + b.pers + ' pers' : '');
+    return '<div class="cal-row cal-row--' + kind + '"><span class="cal-row__room">' + esc(roomLabel(b)) + '</span><span class="cal-row__who">' + who + (extra || '') + '</span><span class="cal-row__id">' + esc(b.id) + '</span></div>';
+  }
+
+  function dayCardCalendar(iso, compact) {
+    const { ins, outs, stays } = dayInfo(iso);
+    const isToday = iso === todayIso();
+    let h = '<div class="cal-day' + (isToday ? ' cal-day--today' : '') + '"><div class="cal-day__h"><span>' + esc(fmt(iso, { weekday: 'long', day: 'numeric', month: 'short' })) + (isToday ? ' · hoy' : '') + '</span><small>' + ins.length + ' In · ' + outs.length + ' Out</small></div>';
+    if (!ins.length && !outs.length && (compact || !stays.length)) return h + '<p class="cal-empty">Sin entradas ni salidas.</p></div>';
+    if (outs.length) h += '<div class="cal-group">Salidas</div>' + outs.map((b) => rowHtml(b, 'out')).join('');
+    if (ins.length) h += '<div class="cal-group">Entradas</div>' + ins.map((b) => rowHtml(b, 'in')).join('');
+    if (!compact && stays.length) h += '<div class="cal-group">Se quedan</div>' + stays.map((b) => rowHtml(b, 'stay')).join('');
+    return h + '</div>';
+  }
+
+  function dayCardCleaning(iso) {
+    const { ins, outs } = dayInfo(iso);
+    const isToday = iso === todayIso();
+    let h = '<div class="cal-day' + (isToday ? ' cal-day--today' : '') + '"><div class="cal-day__h"><span>' + esc(fmt(iso, { weekday: 'long', day: 'numeric', month: 'short' })) + (isToday ? ' · hoy' : '') + '</span><small>' + outs.length + ' por limpiar</small></div>';
+    if (!outs.length) return h + '<p class="cal-empty">Nada que limpiar.</p></div>';
+    // Rooms where someone arrives the same day go first: they must be ready before check-in
+    const arriving = (b) => ins.some((i) => i.edificio === b.edificio && i.habitacion === b.habitacion);
+    const sorted = outs.slice().sort((a, b) => (arriving(b) - arriving(a)) || a.edificio.localeCompare(b.edificio) || String(a.habitacion).localeCompare(String(b.habitacion)));
+    ['Domo', 'Classic'].forEach((bld) => {
+      const g = sorted.filter((b) => b.edificio === bld);
+      if (!g.length) return;
+      h += '<div class="cal-group">' + bld + '</div>' + g.map((b) => rowHtml(b, 'out', arriving(b) ? '<span class="tag">Entra hoy</span>' : '')).join('');
+    });
+    return h + '</div>';
+  }
+
+  function renderMonth() {
+    const c = dateOf(cal.cursor); const first = new Date(c.getFullYear(), c.getMonth(), 1);
+    const start = (first.getDay() + 6) % 7;     // Monday first
+    const days = new Date(c.getFullYear(), c.getMonth() + 1, 0).getDate();
+    let h = '<div class="month">' + ['L', 'M', 'X', 'J', 'V', 'S', 'D'].map((d) => '<div class="month__dow">' + d + '</div>').join('');
+    for (let i = 0; i < start; i++) h += '<div class="month__cell month__cell--out"></div>';
+    for (let d = 1; d <= days; d++) {
+      const iso = isoOf(new Date(c.getFullYear(), c.getMonth(), d));
+      const { ins, outs, stays } = dayInfo(iso);
+      const n = cal.mode === 'clean' ? 0 : ins.length;
+      h += '<button type="button" class="month__cell' + (iso === todayIso() ? ' month__cell--today' : '') + ((ins.length + outs.length + stays.length) ? ' month__cell--busy' : '') + '" data-day="' + iso + '"><span>' + d + '</span>'
+        + (n ? '<span class="month__n month__n--in">↓' + n + '</span>' : '')
+        + (outs.length ? '<span class="month__n month__n--out">' + (cal.mode === 'clean' ? '🧹' : '↑') + outs.length + '</span>' : '') + '</button>';
+    }
+    return h + '</div>';
+  }
+
+  function renderPanel() {
+    $('panelTitle').textContent = cal.mode === 'clean' ? 'Limpieza' : 'Calendario';
+    $('calBtn').setAttribute('aria-pressed', String(cal.mode === 'cal'));
+    $('cleanBtn').setAttribute('aria-pressed', String(cal.mode === 'clean'));
+    document.querySelectorAll('#rangeSeg button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.range === cal.range)));
+    document.querySelectorAll('#bldSeg button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.bld === cal.bld)));
+    const note = $('panelNote');
+    note.hidden = !cal.test;
+    note.textContent = 'Modo prueba: solo reservas inventadas de la hoja de pruebas.';
+    let label = '';
+    if (cal.range === 'day') label = fmt(cal.cursor, { weekday: 'long', day: 'numeric', month: 'long' });
+    else if (cal.range === 'week') label = fmt(cal.cursor, { day: 'numeric', month: 'short' }) + ' – ' + fmt(addDays(cal.cursor, 6), { day: 'numeric', month: 'short' });
+    else label = fmt(cal.cursor, { month: 'long', year: 'numeric' });
+    $('todayBtn').textContent = label;
+    if (!cal.data) return;
+    const card = cal.mode === 'clean' ? dayCardCleaning : (iso) => dayCardCalendar(iso, cal.range !== 'day');
+    let h = '';
+    if (cal.range === 'day') h = card(cal.cursor);
+    else if (cal.range === 'week') for (let i = 0; i < 7; i++) h += card(addDays(cal.cursor, i));
+    else h = renderMonth();
+    $('panelBody').innerHTML = h;
+  }
+
+  function startOfRange(iso) {
+    if (cal.range === 'month') { const d = dateOf(iso); return isoOf(new Date(d.getFullYear(), d.getMonth(), 1)); }
+    return iso;   // day and week start from the chosen day (week = next 7 days)
+  }
+
+  async function openPanel(mode) {
+    if (cal.mode === mode && !el.panel.hidden) { closePanel(); return; }
+    cal.mode = mode;
+    if (!cal.cursor) cal.cursor = todayIso();
+    cal.cursor = startOfRange(cal.cursor);
+    el.panel.hidden = false; $('chat').hidden = true; document.querySelector('.composer').hidden = true;
+    renderPanel();
+    if (await loadBookings(false)) renderPanel();
+  }
+
+  function closePanel() {
+    cal.mode = '';
+    if (el.panel) el.panel.hidden = true;
+    $('chat').hidden = false; document.querySelector('.composer').hidden = false;
+    $('calBtn').setAttribute('aria-pressed', 'false'); $('cleanBtn').setAttribute('aria-pressed', 'false');
+  }
+
+  function bindPanel() {
+    el.panel = $('panel');
+    $('calBtn').addEventListener('click', () => openPanel('cal'));
+    $('cleanBtn').addEventListener('click', () => openPanel('clean'));
+    $('panelClose').addEventListener('click', closePanel);
+    $('rangeSeg').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; cal.range = b.dataset.range; cal.cursor = startOfRange(cal.range === 'month' ? cal.cursor : (cal.cursor < todayIso() && cal.range !== 'day' ? todayIso() : cal.cursor)); renderPanel(); });
+    $('bldSeg').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; cal.bld = b.dataset.bld; renderPanel(); });
+    const step = (dir) => {
+      if (cal.range === 'day') cal.cursor = addDays(cal.cursor, dir);
+      else if (cal.range === 'week') cal.cursor = addDays(cal.cursor, 7 * dir);
+      else { const d = dateOf(cal.cursor); cal.cursor = isoOf(new Date(d.getFullYear(), d.getMonth() + dir, 1)); }
+      renderPanel();
+    };
+    $('prevBtn').addEventListener('click', () => step(-1));
+    $('nextBtn').addEventListener('click', () => step(1));
+    $('todayBtn').addEventListener('click', () => { cal.cursor = startOfRange(todayIso()); renderPanel(); });
+    $('panelBody').addEventListener('click', (e) => { const c = e.target.closest('[data-day]'); if (!c) return; cal.range = 'day'; cal.cursor = c.dataset.day; renderPanel(); });
+    // Refresh when the app comes back to the front with a panel open
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && cal.mode) loadBookings(true).then((ok) => { if (ok) renderPanel(); }); });
+  }
+
   function init() {
     applyBranding(); applyStrings(); applyLegalLinks(); updateLangButtons(); bindEvents(); initIosBanner();
     document.querySelectorAll('[data-lang-toggle]').forEach((b) => b.addEventListener('click', toggleLang));
@@ -1142,6 +1303,7 @@
     }
     session = readSession();
     if (session) showPortal(); else showLogin();
+    bindPanel();
     registerServiceWorker();
     initAutoUpdate();
   }

@@ -6,6 +6,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
   <title>Vestal Hoy</title>
   <meta name="description" content="Asistente privado de Vestal">
+  <!-- Security: only load code from this site; only talk to our n8n server -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; connect-src 'self' https://n8n-t5ly.srv2030958.hstgr.cloud; media-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'self'; frame-src 'none'">
+  <meta name="referrer" content="no-referrer">
   <!-- Private portal: keep it out of search engines -->
   <meta name="robots" content="noindex, nofollow">
   <meta name="theme-color" content="#006565">
@@ -19,7 +22,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="Vestal Hoy">
 
-  <link rel="stylesheet" href="styles.css?v=29">
+  <link rel="stylesheet" href="styles.css?v=30">
 </head>
 <body>
   <div class="app" id="app">
@@ -132,7 +135,7 @@
               <button class="menu__item" id="infoBtn" type="button" role="menuitem" data-i18n="infoLabel">Información legal</button>
               <button class="menu__item" id="clearBtn" type="button" role="menuitem" data-i18n="clearChat">Limpiar chat</button>
               <button class="menu__item menu__item--exit" id="logoutBtn" type="button" role="menuitem" data-i18n="logout">Cerrar sesión</button>
-              <span class="menu__ver">v29</span>
+              <span class="menu__ver">v30</span>
             </dialog>
           </div>
         </div>
@@ -212,6 +215,6 @@
   </div>
 
   <noscript>Este portal necesita JavaScript.</noscript>
-  <script src="app.js?v=29" defer></script>
+  <script src="app.js?v=30" defer></script>
 </body>
 </html>

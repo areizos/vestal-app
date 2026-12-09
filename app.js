@@ -13,7 +13,7 @@
 
   // Build number of THIS copy of the app. Must match version.json on every deploy
   // (run: python3 tools/bump-build.py, which updates every place at once).
-  const APP_BUILD = 29;
+  const APP_BUILD = 30;
 
   /* ===================================================================
      1. SETTINGS: the only block you normally need to edit
@@ -502,10 +502,14 @@
     }
     return Object.assign({}, c, { data, title: mask(title), meta: mask(c.meta), summary: mask(c.summary) });
   }
+  // Chat text is saved too: blank phone numbers (+34 6..., +33 6...) and ID numbers before it goes to the phone's storage
+  const safeText = (t) => String(t == null ? '' : t)
+    .replace(/\+\d[\d\s().-]{7,}\d/g, '•••')
+    .replace(/(pasaporte|passport|dni|nie|documento)\s*:?\s*[A-Z0-9-]{5,}/gi, '$1: •••');
   function saveHistory() {
     if (!session) return;
     if (history.length > CONFIG.MAX_HISTORY) history = history.slice(-CONFIG.MAX_HISTORY);
-    store.set(KEY_HISTORY(session.email), history.map((m) => (m.keepCards && Array.isArray(m.cards) ? { id: m.id, role: m.role, text: m.text, ts: m.ts, keepCards: true, cards: m.cards.map(safeCard) } : { id: m.id, role: m.role, text: m.text, ts: m.ts })));   // cards survive a reload, but safeCard() strips guest ID data first
+    store.set(KEY_HISTORY(session.email), history.map((m) => (m.keepCards && Array.isArray(m.cards) ? { id: m.id, role: m.role, text: safeText(m.text), ts: m.ts, keepCards: true, cards: m.cards.map(safeCard) } : { id: m.id, role: m.role, text: safeText(m.text), ts: m.ts })));   // cards survive a reload, but safeCard() strips guest ID data first
   }
 
   /* ===================================================================

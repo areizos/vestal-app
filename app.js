@@ -13,7 +13,7 @@
 
   // Build number of THIS copy of the app. Must match version.json on every deploy
   // (run: python3 tools/bump-build.py, which updates every place at once).
-  const APP_BUILD = 35;
+  const APP_BUILD = 36;
 
   /* ===================================================================
      1. SETTINGS: the only block you normally need to edit
@@ -460,7 +460,7 @@
      6. Workspace (config) loading
      =================================================================== */
   function applyWorkspace() {
-    el.botTitle.textContent = session.bot_title || S.defaultBotTitle;
+    el.botTitle.textContent = CONFIG.BRAND_NAME;   // header shows just "Vestal" (the top buttons leave no room for a longer name)
     el.clientName.textContent = session.client_name || '';
     updateWorkspaceItem();
     renderChips();
@@ -1173,7 +1173,7 @@
     lang = lang === 'en' ? 'es' : 'en';
     try { localStorage.setItem(LANG_KEY, lang); } catch (e) {}
     loadStrings(); applyBranding(); applyStrings(); applyLegalLinks(); updateLangButtons(); updateWorkspaceItem();
-    if (session) { el.botTitle.textContent = session.bot_title || S.defaultBotTitle; renderAll(); }
+    if (session) { el.botTitle.textContent = CONFIG.BRAND_NAME; renderAll(); }
   }
 
   function bindEvents() {

@@ -478,7 +478,7 @@ dialog.menu__list::backdrop { background: transparent; }
 .fab {
   position: fixed; z-index: 30; width: 50px; height: 50px; border-radius: 50%;
   display: flex; align-items: center; justify-content: center; padding: 0;
-  bottom: calc(env(safe-area-inset-bottom) + .3rem);
+  bottom: .6rem;   /* in the corner: the home bar only sits in the middle */
   border: 0; cursor: pointer; background: rgba(0, 101, 101, .5); color: #fff;
   box-shadow: 0 2px 8px rgba(0, 0, 0, .15);
   -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px);

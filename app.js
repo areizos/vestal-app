@@ -13,7 +13,7 @@
 
   // Build number of THIS copy of the app. Must match version.json on every deploy
   // (run: python3 tools/bump-build.py, which updates every place at once).
-  const APP_BUILD = 39;
+  const APP_BUILD = 40;
 
   /* ===================================================================
      1. SETTINGS: the only block you normally need to edit
@@ -1044,6 +1044,7 @@
     $('setupSkip').addEventListener('click', done);
     dlg.addEventListener('cancel', () => store.set(KEY_SETUP_SEEN, true));   // Esc / back gesture counts as "seen"
     $('setupItem').addEventListener('click', openSetup);
+    $('aboutItem').addEventListener('click', () => { const d = $('aboutDialog'); if (d.showModal) d.showModal(); });
   }
 
   /* ===================================================================

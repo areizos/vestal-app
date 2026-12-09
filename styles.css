@@ -462,3 +462,13 @@ dialog.menu__list::backdrop { background: transparent; }
 .setup__btns { display: flex; gap: .5rem; flex-wrap: wrap; }
 .setup__btns .btn { padding: .5rem .8rem; font-size: .88rem; text-decoration: none; color: inherit; }
 .setup__btns a.btn--primary { color: var(--accent-contrast); }
+
+/* ---------- Guests view ---------- */
+.guest-row { appearance: none; width: 100%; text-align: left; display: grid; grid-template-columns: 1fr auto; gap: .15rem .6rem; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: .65rem .8rem; margin-bottom: .45rem; cursor: pointer; color: inherit; font: inherit; }
+.guest-row__name { font-weight: 600; }
+.guest-row__room { color: var(--text-muted); font-size: .85rem; }
+.guest-row__dates { grid-column: 1 / -1; color: var(--text-muted); font-size: .85rem; }
+.guest-row__icons { font-size: .85rem; }
+.guest__info { display: grid; gap: .35rem; font-size: .92rem; }
+.guest__info p { margin: 0; }
+.setup__btns a.btn { text-align: center; }

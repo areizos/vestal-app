@@ -22,7 +22,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="Vestal Hoy">
 
-  <link rel="stylesheet" href="styles.css?v=46">
+  <link rel="stylesheet" href="styles.css?v=47">
 </head>
 <body>
   <div class="app" id="app">
@@ -106,6 +106,7 @@
     <!-- ============ Chat portal ============ -->
     <section class="portal" id="portalView" hidden>
       <header class="topbar">
+        <div class="demo-banner" id="demoBanner" hidden><span id="demoText"></span><button type="button" id="demoExit"></button></div>
         <div class="workspace" id="workspaceBadge">
           <span class="workspace__title" id="botTitle">—</span>
           <span class="workspace__sub" id="clientName" hidden></span>
@@ -141,7 +142,7 @@
               <button class="menu__item" id="aboutItem" type="button" role="menuitem">Creado por pleko</button>
               <button class="menu__item" id="clearBtn" type="button" role="menuitem" data-i18n="clearChat">Limpiar chat</button>
               <button class="menu__item menu__item--exit" id="logoutBtn" type="button" role="menuitem" data-i18n="logout">Cerrar sesión</button>
-              <span class="menu__ver">v46</span>
+              <span class="menu__ver">v47</span>
             </dialog>
           </div>
         </div>
@@ -280,6 +281,6 @@
   </div>
 
   <noscript>Este portal necesita JavaScript.</noscript>
-  <script src="app.js?v=46" defer></script>
+  <script src="app.js?v=47" defer></script>
 </body>
 </html>

@@ -6,9 +6,10 @@
    3) opens/focuses the app when a notification is tapped.
    It NEVER caches anything from n8n or other sites.
    ===================================================================== */
-const CACHE = 'vestal-app-v3';   // bump the number when you change any file below
+const BUILD = 24;   // same number as version.json and APP_BUILD in app.js (tools/bump-build.py sets all)
+const CACHE = 'vestal-app-v' + BUILD;
 const SHELL = [
-  './', './index.html', './styles.css?v=13', './app.js?v=22', './manifest.json',
+  './', './index.html', './styles.css?v=' + BUILD, './app.js?v=' + BUILD, './manifest.json',
   './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png'
 ];
 
@@ -31,10 +32,13 @@ self.addEventListener('fetch', (event) => {
   // Only handle GET requests to our own site. Everything else (n8n POSTs, other domains) goes straight to the network.
   if (req.method !== 'GET' || url.origin !== self.location.origin) return;
 
+  // version.json: always from the network, never cached (that's how the app spots a new build)
+  if (url.pathname.endsWith('/version.json')) return;
+
   // Pages: network first, fall back to the cached shell when offline
   if (req.mode === 'navigate') {
     event.respondWith(
-      fetch(req).catch(() => caches.match('./index.html', { ignoreSearch: true }))
+      fetch(req, { cache: 'no-store' }).catch(() => caches.match('./index.html', { ignoreSearch: true }))
     );
     return;
   }

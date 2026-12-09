@@ -11,6 +11,10 @@
 (() => {
   'use strict';
 
+  // Build number of THIS copy of the app. Must match version.json on every deploy
+  // (run: python3 tools/bump-build.py, which updates every place at once).
+  const APP_BUILD = 24;
+
   /* ===================================================================
      1. SETTINGS: the only block you normally need to edit
      =================================================================== */
@@ -1071,8 +1075,62 @@
   function registerServiceWorker() {
     if (!('serviceWorker' in navigator)) return;
     window.addEventListener('load', () => {
-      navigator.serviceWorker.register('sw.js').catch(() => { /* needs https or localhost */ });
+      // updateViaCache 'none': the phone always asks the server for a fresh sw.js
+      navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' })
+        .then((reg) => { swReg = reg; reg.update().catch(() => {}); })
+        .catch(() => { /* needs https or localhost */ });
     });
+  }
+
+  /* ---------- Auto-update ----------
+     On open and whenever the app comes back to the front, read version.json
+     (never from cache). If its build is newer than APP_BUILD, reload to
+     ?v=<build> so iOS cannot serve the old index.html. Never reloads while
+     someone is typing, recording, or waiting for an answer: it waits until idle. */
+  let swReg = null, pendingBuild = 0, idleTimer = null;
+  function isIdle() {
+    if (busy) return false;
+    if (rec && rec.state === 'recording') return false;
+    if (document.querySelector('.is-busy')) return false;
+    const fields = document.querySelectorAll('input:not([type=file]):not([type=hidden]), textarea');
+    for (const f of fields) { if (String(f.value || '').trim()) return false; }
+    return true;
+  }
+  function reloadToBuild(build) {
+    // Loop guard: try each new build at most once per 2 minutes
+    try {
+      const k = PREFIX + 'updateTried', last = JSON.parse(sessionStorage.getItem(k) || '{}');
+      if (last.b === build && Date.now() - last.t < 120000) return;
+      sessionStorage.setItem(k, JSON.stringify({ b: build, t: Date.now() }));
+    } catch (e) {}
+    const url = new URL(window.location.href);
+    url.searchParams.set('v', String(build));
+    window.location.replace(url.pathname + url.search + url.hash);
+  }
+  function applyUpdateWhenIdle() {
+    clearTimeout(idleTimer);
+    if (!pendingBuild) return;
+    if (document.visibilityState === 'visible' && isIdle()) { reloadToBuild(pendingBuild); return; }
+    idleTimer = setTimeout(applyUpdateWhenIdle, 3000);   // try again in 3 s
+  }
+  async function checkForUpdate() {
+    if (swReg) swReg.update().catch(() => {});
+    try {
+      const res = await fetch('version.json?t=' + Date.now(), { cache: 'no-store' });
+      if (!res.ok) return;
+      const data = await res.json();
+      const build = Number(data && data.build) || 0;
+      if (build > APP_BUILD) { pendingBuild = build; applyUpdateWhenIdle(); }
+    } catch (e) { /* offline: try again next time */ }
+  }
+  function initAutoUpdate() {
+    const v = document.querySelector('.menu__ver'); if (v) v.textContent = 'v' + APP_BUILD;
+    // Clean ?v= out of the address bar after an update reload (keeps the address tidy)
+    const url = new URL(window.location.href);
+    if (url.searchParams.has('v')) { url.searchParams.delete('v'); window.history.replaceState(null, '', url.pathname + url.search + url.hash); }
+    checkForUpdate();
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkForUpdate(); });
+    window.addEventListener('pageshow', (e) => { if (e.persisted) checkForUpdate(); });
   }
 
   function init() {
@@ -1085,6 +1143,7 @@
     session = readSession();
     if (session) showPortal(); else showLogin();
     registerServiceWorker();
+    initAutoUpdate();
   }
 
   init();

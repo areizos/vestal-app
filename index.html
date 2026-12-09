@@ -22,7 +22,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="Vestal Hoy">
 
-  <link rel="stylesheet" href="styles.css?v=30">
+  <link rel="stylesheet" href="styles.css?v=31">
 </head>
 <body>
   <div class="app" id="app">
@@ -132,10 +132,11 @@
             <dialog class="menu__list" id="menuList" role="menu">
               <button class="menu__item" id="pushBtn" type="button" role="menuitem" hidden>Activar avisos</button>
               <button class="menu__item" id="langItem" type="button" role="menuitem" hidden>English</button>
+              <button class="menu__item" id="setupItem" type="button" role="menuitem">Calendarios y ayuda para instalar</button>
               <button class="menu__item" id="infoBtn" type="button" role="menuitem" data-i18n="infoLabel">Información legal</button>
               <button class="menu__item" id="clearBtn" type="button" role="menuitem" data-i18n="clearChat">Limpiar chat</button>
               <button class="menu__item menu__item--exit" id="logoutBtn" type="button" role="menuitem" data-i18n="logout">Cerrar sesión</button>
-              <span class="menu__ver">v30</span>
+              <span class="menu__ver">v31</span>
             </dialog>
           </div>
         </div>
@@ -196,6 +197,20 @@
       </footer>
     </section>
 
+    <!-- First-run walkthrough: add to home screen + subscribe to the two calendars. Links come from n8n after sign-in, never from this repo. -->
+    <dialog class="legal setup" id="setupDialog" aria-labelledby="setupTitle">
+      <div class="legal__box">
+        <p class="setup__step" id="setupStep"></p>
+        <h2 id="setupTitle"></h2>
+        <div id="setupBody"></div>
+        <div class="setup__nav">
+          <button class="btn" id="setupBack" type="button">Atrás</button>
+          <button class="btn btn--primary" id="setupNext" type="button">Siguiente</button>
+        </div>
+        <button class="setup__skip" id="setupSkip" type="button">Ahora no</button>
+      </div>
+    </dialog>
+
     <!-- Legal / privacy drawer -->
     <dialog class="legal" id="legalDialog" aria-labelledby="legalTitle">
       <form method="dialog" class="legal__box">
@@ -215,6 +230,6 @@
   </div>
 
   <noscript>Este portal necesita JavaScript.</noscript>
-  <script src="app.js?v=30" defer></script>
+  <script src="app.js?v=31" defer></script>
 </body>
 </html>

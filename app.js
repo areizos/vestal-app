@@ -13,7 +13,7 @@
 
   // Build number of THIS copy of the app. Must match version.json on every deploy
   // (run: python3 tools/bump-build.py, which updates every place at once).
-  const APP_BUILD = 30;
+  const APP_BUILD = 31;
 
   /* ===================================================================
      1. SETTINGS: the only block you normally need to edit
@@ -29,6 +29,7 @@
     N8N_CONFIG_URL: 'https://n8n-t5ly.srv2030958.hstgr.cloud/webhook/vestal-app-config',            // .../webhook/portal-config         (workspace details, checks the session)
     N8N_CHAT_URL: 'https://n8n-t5ly.srv2030958.hstgr.cloud/webhook/vestal-app-router',              // .../webhook/portal-router         (chat messages)
     N8N_CALENDAR_URL: 'https://n8n-t5ly.srv2030958.hstgr.cloud/webhook/vestal-app-calendar',          // bookings for Calendario / Limpieza (session checked)
+    N8N_CALENDAR_LINKS_URL: 'https://n8n-t5ly.srv2030958.hstgr.cloud/webhook/vestal-app-calendar-links',   // the two secret calendar links, handed out only after sign-in (never store them in this repo)
     N8N_PUSH_REGISTER_URL: 'https://n8n-t5ly.srv2030958.hstgr.cloud/webhook/vestal-app-push-register',     // .../webhook/portal-push-register  (phone notifications; optional)
     VAPID_PUBLIC_KEY: 'BHB-m0VJrrT1SXSj2mo1PJsmT1Tr_zfMAl_Ivnffa-MV-rhnmFIHsAZ6RMfq7qSiQgibXtfWQr89l3PB7vLfiGQ',          // the PUBLIC key only. Never paste the private key anywhere in this folder.
 
@@ -188,6 +189,7 @@
   const KEY_HISTORY = (email) => PREFIX + 'history.' + email;
   const KEY_PUSH = (email) => PREFIX + 'push.' + email;
   const KEY_IOS_DISMISSED = PREFIX + 'iosBannerDismissed';
+  const KEY_SETUP_SEEN = PREFIX + 'setupSeen';
 
   const $ = (id) => document.getElementById(id);
   const el = {
@@ -217,7 +219,7 @@
   function wipeStorage() {
     try {
       Object.keys(localStorage)
-        .filter((k) => k.startsWith(PREFIX) && k !== KEY_IOS_DISMISSED)
+        .filter((k) => k.startsWith(PREFIX) && k !== KEY_IOS_DISMISSED && k !== KEY_SETUP_SEEN)
         .forEach((k) => localStorage.removeItem(k));
     } catch { /* ignore */ }
   }
@@ -950,13 +952,107 @@
   }
 
   /* ===================================================================
+     12b. First-run walkthrough: home screen + calendar subscriptions
+     The two secret links are fetched from n8n after sign-in and kept in memory only.
+     =================================================================== */
+  const setup = { step: 0, links: null, steps: [] };
+  const isStandalone = () => window.navigator.standalone === true || window.matchMedia('(display-mode: standalone)').matches;
+  const isIos = () => /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const isHttps = (u) => typeof u === 'string' && /^https:\/\/[^\s]+$/.test(u);
+
+  async function loadCalendarLinks() {
+    if (setup.links) return setup.links;
+    try {
+      const { status, data } = await api(CONFIG.N8N_CALENDAR_LINKS_URL, { token: session && session.session_token, body: {} });
+      if (status === 401) { expireSession(); return null; }
+      const l = data && data.links;
+      if (status >= 200 && status < 300 && l && isHttps(l.domo) && isHttps(l.classic)) { setup.links = l; return l; }
+    } catch { /* shown as a message below */ }
+    return null;
+  }
+
+  function mk(tag, props, ...kids) {
+    const n = document.createElement(tag);
+    Object.entries(props || {}).forEach(([k, v]) => { if (k === 'text') n.textContent = v; else if (k === 'class') n.className = v; else n.setAttribute(k, v); });
+    kids.forEach((k) => n.append(k));
+    return n;
+  }
+  const olOf = (items) => mk('ol', {}, ...items.map((x) => mk('li', { text: x })));
+
+  function stepHome() {
+    const body = mk('div', { class: 'setup__body' });
+    if (isStandalone()) {
+      body.append(mk('p', { text: 'Ya la tienes en tu pantalla de inicio. ¡Perfecto!' }));
+    } else if (isIos()) {
+      body.append(olOf(['Abre esta página en Safari.', 'Pulsa el botón Compartir (el cuadrado con la flecha hacia arriba).', 'Elige «Añadir a pantalla de inicio» y pulsa Añadir.', 'Abre Vestal Hoy desde su icono nuevo.']));
+      body.append(mk('p', { class: 'setup__tip', text: 'Así se abre a pantalla completa y puedes recibir avisos en el iPhone.' }));
+    } else {
+      body.append(olOf(['Abre el menú del navegador (los tres puntos ⋮).', 'Elige «Instalar aplicación» o «Añadir a pantalla de inicio».', 'Abre Vestal Hoy desde su icono nuevo.']));
+    }
+    return { title: 'Ponla en tu pantalla de inicio', body };
+  }
+
+  function stepCalendars() {
+    const body = mk('div', { class: 'setup__body' });
+    body.append(mk('p', { text: 'Verás las reservas en el calendario de tu móvil y se actualizan solas cuando cambia el Excel. Son de solo lectura.' }));
+    const holder = mk('div', { class: 'setup__cals' });
+    body.append(holder);
+    loadCalendarLinks().then((links) => {
+      if (!links) { holder.append(mk('p', { class: 'setup__warn', text: 'No he podido cargar los enlaces. Comprueba la conexión y vuelve a abrir esta ayuda desde Ajustes.' })); return; }
+      [['Domo', links.domo, '#006565'], ['Classic', links.classic, '#CC5500']].forEach(([name, url, colour]) => {
+        const dot = mk('span', { class: 'setup__dot' }); dot.style.background = colour;
+        const add = mk('a', { class: 'btn btn--primary', href: url.replace(/^https:/, 'webcal:'), text: 'Añadir al calendario' });
+        const copy = mk('button', { class: 'btn', type: 'button', text: 'Copiar enlace' });
+        copy.addEventListener('click', async () => {
+          try { await navigator.clipboard.writeText(url); toast('Enlace de ' + name + ' copiado'); } catch { toast('No he podido copiar el enlace'); }
+        });
+        holder.append(mk('div', { class: 'setup__cal' }, mk('strong', {}, dot, mk('span', { text: 'Vestal ' + name })), mk('div', { class: 'setup__btns' }, add, copy)));
+      });
+      holder.append(mk('p', { class: 'setup__tip', text: 'iPhone: pulsa «Añadir al calendario» y luego «Suscribirse». Google Calendar: copia el enlace, ábrelo en calendar.google.com desde un ordenador, en «Otros calendarios» elige «Desde URL» y pégalo; después aparece también en el móvil.' }));
+      holder.append(mk('p', { class: 'setup__warn', text: 'No compartas estos enlaces: cualquiera que los tenga puede ver las reservas.' }));
+    });
+    return { title: 'Suscríbete a los dos calendarios', body };
+  }
+
+  function renderSetup() {
+    const s = setup.steps[setup.step];
+    const view = s();
+    $('setupStep').textContent = 'Paso ' + (setup.step + 1) + ' de ' + setup.steps.length;
+    $('setupTitle').textContent = view.title;
+    $('setupBody').replaceChildren(view.body);
+    $('setupBack').hidden = setup.step === 0;
+    $('setupNext').textContent = setup.step === setup.steps.length - 1 ? 'Listo' : 'Siguiente';
+    $('setupSkip').hidden = setup.step === setup.steps.length - 1;
+  }
+
+  function openSetup() {
+    const dlg = $('setupDialog');
+    if (!dlg.showModal || dlg.open) return;
+    setup.steps = [stepHome, stepCalendars];
+    setup.step = 0;
+    renderSetup();
+    dlg.showModal();
+  }
+
+  function bindSetup() {
+    const dlg = $('setupDialog');
+    const done = () => { store.set(KEY_SETUP_SEEN, true); if (dlg.open) dlg.close(); };
+    $('setupNext').addEventListener('click', () => { if (setup.step >= setup.steps.length - 1) done(); else { setup.step += 1; renderSetup(); } });
+    $('setupBack').addEventListener('click', () => { if (setup.step > 0) { setup.step -= 1; renderSetup(); } });
+    $('setupSkip').addEventListener('click', done);
+    dlg.addEventListener('cancel', () => store.set(KEY_SETUP_SEEN, true));   // Esc / back gesture counts as "seen"
+    $('setupItem').addEventListener('click', openSetup);
+  }
+
+  /* ===================================================================
      13. Portal view
      =================================================================== */
   function showPortal() {
     el.loginView.hidden = true; el.portalView.hidden = false;
     loadHistory(); applyWorkspace(); renderAll();
     initPush();
-    el.input.focus({ preventScroll: true });
+    if (!store.get(KEY_SETUP_SEEN)) openSetup();      // first time on this phone: walk through home screen + calendars
+    else el.input.focus({ preventScroll: true });
     refreshConfig();     // update in the background; also checks the session is still valid
   }
 
@@ -1299,7 +1395,7 @@
   }
 
   function init() {
-    applyBranding(); applyStrings(); applyLegalLinks(); updateLangButtons(); bindEvents(); initIosBanner();
+    applyBranding(); applyStrings(); applyLegalLinks(); updateLangButtons(); bindEvents(); bindSetup(); initIosBanner();
     document.querySelectorAll('[data-lang-toggle]').forEach((b) => b.addEventListener('click', toggleLang));
     // Old-style links with ?token=... are not used any more: strip anything sensitive from the address bar just in case
     if (/[?&](token|client_id|session_token)=/.test(window.location.search)) {

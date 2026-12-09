@@ -13,7 +13,7 @@
 
   // Build number of THIS copy of the app. Must match version.json on every deploy
   // (run: python3 tools/bump-build.py, which updates every place at once).
-  const APP_BUILD = 37;
+  const APP_BUILD = 38;
 
   /* ===================================================================
      1. SETTINGS: the only block you normally need to edit
@@ -1230,6 +1230,12 @@
     $('micBtn').addEventListener('click', () => toggleMic($('micBtn'), el.input));
     $('fabMic').addEventListener('click', () => { toChat(); toggleMic($('micBtn'), el.input); });   // recording state shows on the chat's mic
 
+    // The top bar floats over the content: tell the layout how tall it is
+    const topbarEl = document.querySelector('.topbar');
+    const syncTopbar = () => document.documentElement.style.setProperty('--topbar-h', topbarEl.offsetHeight + 'px');
+    if (window.ResizeObserver) new ResizeObserver(syncTopbar).observe(topbarEl);
+    syncTopbar();
+
     // Round buttons: only on the screens where the message box is hidden
     const composerEl = document.querySelector('.composer');
     const syncFabs = () => { document.body.classList.toggle('panel-open', composerEl.hidden); };   // the message box is hidden on the other screens
@@ -1434,8 +1440,8 @@
       const { ins, outs, stays } = dayInfo(iso);
       const n = cal.mode === 'clean' ? 0 : ins.length;
       h += '<button type="button" class="month__cell' + (iso === todayIso() ? ' month__cell--today' : '') + ((ins.length + outs.length + stays.length) ? ' month__cell--busy' : '') + '" data-day="' + iso + '"><span>' + d + '</span>'
-        + (n ? '<span class="month__n month__n--in">↓' + n + '</span>' : '')
-        + (outs.length ? '<span class="month__n month__n--out">' + (cal.mode === 'clean' ? '🧹' : '↑') + outs.length + '</span>' : '') + '</button>';
+        + (n ? '<span class="month__n month__n--in">↘' + n + '</span>' : '')
+        + (outs.length ? '<span class="month__n month__n--out">' + (cal.mode === 'clean' ? '🧹' : '↗') + outs.length + '</span>' : '') + '</button>';
     }
     return h + '</div>';
   }

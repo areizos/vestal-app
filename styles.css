@@ -159,15 +159,15 @@ svg { display: block; }
 .field__input:focus { outline: none; border-color: var(--accent); background: var(--surface); }
 
 /* ---------- Portal layout ---------- */
-.portal { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.portal { flex: 1; min-height: 0; display: flex; flex-direction: column; position: relative; }
 
 .topbar {
   flex: none;
   display: flex; align-items: center; gap: .6rem;
   padding: calc(env(safe-area-inset-top) + .55rem) max(.75rem, env(safe-area-inset-right)) .55rem max(.9rem, env(safe-area-inset-left));
-  background: rgba(249, 249, 247, .92);
-  backdrop-filter: saturate(1.4) blur(10px);
-  -webkit-backdrop-filter: saturate(1.4) blur(10px);
+  background: rgba(249, 249, 247, .62);
+  backdrop-filter: saturate(1.4) blur(14px);
+  -webkit-backdrop-filter: saturate(1.4) blur(14px);
   border-bottom: 1px solid var(--border);
 }
 .ios-banner:not([hidden]) ~ .portal .topbar { padding-top: .55rem; }
@@ -385,7 +385,7 @@ dialog.menu__list::backdrop { background: transparent; }
 }
 .menu__item:hover { background: var(--accent-soft); }
 .menu__item--exit { border-top: 1px solid var(--border); border-radius: 0 0 8px 8px; margin-top: 2px; color: var(--text-muted); }
-.topbar { position: relative; z-index: 40; }
+.topbar { position: absolute; top: 0; left: 0; right: 0; z-index: 40; }   /* floats over the content, which scrolls softly behind it */
 .chat { position: relative; z-index: 1; }
 
 .icon-btn.is-rec { color: #fff; background: #c0392b; border-radius: 50%; animation: recpulse 1.2s ease-in-out infinite; }
@@ -432,8 +432,8 @@ dialog.menu__list::backdrop { background: transparent; }
 .cal-row__room { flex: none; min-width: 5.2rem; font-weight: 600; }
 .cal-row__who { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cal-row__id { flex: none; font: .72rem var(--font-mono); color: var(--text-muted); }
-.cal-row--in .cal-row__room::before { content: "🟢↓ "; }
-.cal-row--out .cal-row__room::before { content: "🔴↑ "; }
+.cal-row--in .cal-row__room::before { content: "🟢↘ "; }
+.cal-row--out .cal-row__room::before { content: "🔴↗ "; }
 .cal-row--stay { color: var(--text-muted); }
 .cal-empty { color: var(--text-muted); font-size: .88rem; margin: 0; }
 .tag { font: 600 .66rem/1 var(--font-ui); padding: .2rem .35rem; border-radius: 6px; background: #FDECEA; color: #B42318; margin-left: .3rem; }
@@ -494,3 +494,7 @@ dialog.menu__list::backdrop { background: transparent; }
 .fab.is-busy { opacity: .5; }
 .kb-open .fab { display: none !important; }
 .portal .panel__inner { padding-bottom: 4.5rem; }
+
+/* The top bar floats, so the content starts below it (height is set from app.js) */
+.chat__inner { padding-top: calc(1.25rem + var(--topbar-h, 0px)); }
+.portal .panel__inner { padding-top: calc(1rem + var(--topbar-h, 0px)); }

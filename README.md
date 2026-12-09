@@ -1,4 +1,4 @@
-# Asistente Vestal
+# Vestal Hoy
 
 Phone app (PWA) for Vestal Cambrils, by [pleko](https://pleko.es). Copied from `pleko-app` as its own deployment, served at https://vestal.pleko.es.
 

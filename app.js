@@ -1,5 +1,5 @@
 /* =====================================================================
-   Asistente Vestal: app logic (copied from pleko-app) (v2, passwordless email-code login)
+   Vestal Hoy: app logic (copied from pleko-app) (v2, passwordless email-code login)
    Vanilla JavaScript, no build step. Works on any static host.
 
    Security model in one paragraph: this file is public, so it holds NO
@@ -13,7 +13,7 @@
 
   // Build number of THIS copy of the app. Must match version.json on every deploy
   // (run: python3 tools/bump-build.py, which updates every place at once).
-  const APP_BUILD = 25;
+  const APP_BUILD = 26;
 
   /* ===================================================================
      1. SETTINGS: the only block you normally need to edit
@@ -48,15 +48,15 @@
     // --- Texts shown on screen (Spanish, EU). Change here to switch language or wording. ---
     STRINGS_ES: {
       defaultWelcome: 'Aquí no hay nada todavía. Pregúntame lo que quieras, sin vergüenza.',
-      defaultBotTitle: 'Asistente Vestal',
-      pageTitle: 'Asistente Vestal',
+      defaultBotTitle: 'Vestal Hoy',
+      pageTitle: 'Vestal Hoy',
       noAccess: '¿Aún no tienes acceso? Escribe a Alexandros.',
       close: 'Cerrar',
       iosTitle: 'Ponme en tu pantalla de inicio, ocupo muy poquito. Así recibirás avisos en iPhone:',
       iosStep1a: 'Pulsa',
       iosStep1b: 'Compartir → «Añadir a pantalla de inicio».',
       iosStep2: 'Abre la app desde tu pantalla de inicio.',
-      loginTitle: 'Acceso al Asistente Vestal',
+      loginTitle: 'Entrar en Vestal Hoy',
       emailLead: 'Escribe el email con el que te invitamos para recibir tu código de acceso.',
       emailLabel: 'Email',
       emailSubmit: 'Enviar código de acceso',

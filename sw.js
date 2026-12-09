@@ -1,12 +1,12 @@
 /* =====================================================================
-   Asistente Vestal: service worker
+   Vestal Hoy: service worker
    Does three things:
    1) caches the app shell so it opens offline (static files only),
    2) shows lock-screen notifications when a Web Push arrives,
    3) opens/focuses the app when a notification is tapped.
    It NEVER caches anything from n8n or other sites.
    ===================================================================== */
-const BUILD = 25;   // same number as version.json and APP_BUILD in app.js (tools/bump-build.py sets all)
+const BUILD = 26;   // same number as version.json and APP_BUILD in app.js (tools/bump-build.py sets all)
 const CACHE = 'vestal-app-v' + BUILD;
 const SHELL = [
   './', './index.html', './styles.css?v=' + BUILD, './app.js?v=' + BUILD, './manifest.json',

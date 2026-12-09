@@ -500,13 +500,15 @@ dialog.menu__list::backdrop { background: transparent; }
 .portal .panel__inner { padding-top: calc(1rem + var(--topbar-h, 0px)); }
 
 /* About pleko dialog: logo centred, then the bold line at body size */
-.about__logo { display: block; height: 40px; width: auto; margin: .2rem auto .9rem; }
-.about__title { margin: 0 0 .5rem; text-align: center; }
-#aboutDialog { width: 100%; height: 100%; max-width: none; max-height: none; border: 0; border-radius: 0; }
+#aboutDialog { width: 100%; height: 100%; max-width: none; max-height: none; border: 0; border-radius: 0; background: var(--bg); }
 #aboutDialog[open] { display: flex; }
-#aboutDialog .legal__box { flex: 1; width: 100%; max-width: 440px; margin: 0 auto; align-content: center; justify-items: center; text-align: center;
-  padding: calc(env(safe-area-inset-top) + 1.5rem) 1.4rem calc(env(safe-area-inset-bottom) + 1.2rem); grid-template-rows: auto auto auto auto auto 1fr; }
-#aboutDialog .legal__box p { font-size: 1rem; }
-.about__qr { display: block; width: 200px; height: 200px; margin: .6rem auto; border-radius: 12px; border: 1px solid var(--border); }
-.about__close { align-self: end; width: 100%; max-width: 320px; margin-top: auto; }
-.about__links { display: flex; flex-wrap: wrap; justify-content: center; gap: .4rem 1.4rem; margin: .4rem 0 1rem; }
+#aboutDialog .legal__box { flex: 1; width: 100%; max-width: 440px; margin: 0 auto; display: flex; flex-direction: column; align-items: center; gap: 0; text-align: center;
+  padding: calc(env(safe-area-inset-top) + 1.5rem) 1.6rem calc(env(safe-area-inset-bottom) + 1.4rem); }
+.about__logo { display: block; height: 64px; width: auto; margin: auto 0 1.6rem; }
+#aboutDialog .about__title { margin: 0 0 .6rem; font-size: 1rem; }
+#aboutDialog .about__text { color: var(--text-muted); font-size: .98rem; line-height: 1.5; max-width: 30ch; margin: 0 0 2rem; }
+#aboutDialog .about__caption { font: 600 .72rem/1 var(--font-ui); letter-spacing: .14em; text-transform: uppercase; color: var(--accent); margin-bottom: .8rem; }
+.about__qr { display: block; width: 190px; height: 190px; padding: 14px; box-sizing: content-box; background: #fff; border-radius: 22px; border: 0; box-shadow: 0 10px 30px rgba(0, 101, 101, .14), 0 1px 3px rgba(0, 0, 0, .06); }
+#aboutDialog .about__links { display: flex; flex-wrap: wrap; justify-content: center; gap: .6rem; margin: 1.8rem 0 0 !important; }
+.about__pill { padding: .55rem 1.1rem; border-radius: 999px; background: var(--accent-soft); color: var(--accent); font: 600 .92rem/1 var(--font-ui); text-decoration: none; }
+.about__close { width: 100%; max-width: 280px; margin: auto 0 0; background: transparent; color: var(--accent); border-color: var(--accent); }

@@ -13,7 +13,7 @@
 
   // Build number of THIS copy of the app. Must match version.json on every deploy
   // (run: python3 tools/bump-build.py, which updates every place at once).
-  const APP_BUILD = 33;
+  const APP_BUILD = 34;
 
   /* ===================================================================
      1. SETTINGS: the only block you normally need to edit
@@ -1207,7 +1207,8 @@
     $('langItem').addEventListener('click', toggleLang);
     // The two round buttons live on every screen: switch to the chat first so the answer is visible
     const toChat = () => { if (el.panel && !el.panel.hidden) closePanel(); const gp = $('guestsPanel'); if (gp && !gp.hidden) closeGuests(); };
-    $('photoBtn').addEventListener('click', () => { if (busy) return; toChat(); $('photoInput').click(); });
+    $('photoBtn').addEventListener('click', () => { if (!busy) $('photoInput').click(); });
+    $('fabPhoto').addEventListener('click', () => { if (busy) return; toChat(); $('photoInput').click(); });
     $('photoInput').addEventListener('change', async (e) => {
       const f = e.target.files && e.target.files[0]; e.target.value = '';
       if (!f || busy || !session) return;
@@ -1226,12 +1227,12 @@
       } catch (err) { toast(S.photoFail); }
     });
 
-    $('micBtn').addEventListener('click', () => { toChat(); toggleMic($('micBtn'), el.input); });
+    $('micBtn').addEventListener('click', () => toggleMic($('micBtn'), el.input));
+    $('fabMic').addEventListener('click', () => { toChat(); toggleMic($('micBtn'), el.input); });   // recording state shows on the chat's mic
 
-    // Keep the round buttons just above the message box (or at the bottom when the box is hidden)
+    // Round buttons: only on the screens where the message box is hidden
     const composerEl = document.querySelector('.composer');
-    const syncFabs = () => { document.documentElement.style.setProperty('--fab-b', composerEl.hidden ? 'env(safe-area-inset-bottom)' : composerEl.offsetHeight + 'px'); };
-    if (window.ResizeObserver) new ResizeObserver(syncFabs).observe(composerEl);
+    const syncFabs = () => { document.body.classList.toggle('panel-open', composerEl.hidden); };   // the message box is hidden on the other screens
     new MutationObserver(syncFabs).observe(composerEl, { attributes: true, attributeFilter: ['hidden'] });
     syncFabs();
 

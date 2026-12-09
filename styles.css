@@ -478,17 +478,18 @@ dialog.menu__list::backdrop { background: transparent; }
 .fab {
   position: fixed; z-index: 30; width: 58px; height: 58px; border-radius: 50%;
   display: flex; align-items: center; justify-content: center; padding: 0;
-  bottom: calc(var(--fab-b, 0px) + .9rem);
+  bottom: calc(env(safe-area-inset-bottom) + .9rem);
   border: 0; cursor: pointer; background: var(--accent); color: #fff;
   box-shadow: 0 4px 14px rgba(0, 0, 0, .28);
   -webkit-tap-highlight-color: transparent;
 }
-.fab[hidden] { display: none; }
+.fab { display: none; }
+.panel-open .fab { display: flex; }
 .fab svg { width: 26px; height: 26px; }
 .fab--left { left: max(1rem, env(safe-area-inset-left)); }
 .fab--right { right: max(1rem, env(safe-area-inset-right)); }
 .fab:active { transform: scale(.94); }
 .fab.is-rec { background: #c0392b; animation: recpulse 1.2s ease-in-out infinite; }
 .fab.is-busy { opacity: .5; }
-.kb-open .fab { display: none; }
-.portal .panel__inner, .chat__inner { padding-bottom: 5.5rem; }
+.kb-open .fab { display: none !important; }
+.portal .panel__inner { padding-bottom: 5.5rem; }

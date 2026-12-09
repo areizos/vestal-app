@@ -13,7 +13,7 @@
 
   // Build number of THIS copy of the app. Must match version.json on every deploy
   // (run: python3 tools/bump-build.py, which updates every place at once).
-  const APP_BUILD = 31;
+  const APP_BUILD = 32;
 
   /* ===================================================================
      1. SETTINGS: the only block you normally need to edit
@@ -29,6 +29,7 @@
     N8N_CONFIG_URL: 'https://n8n-t5ly.srv2030958.hstgr.cloud/webhook/vestal-app-config',            // .../webhook/portal-config         (workspace details, checks the session)
     N8N_CHAT_URL: 'https://n8n-t5ly.srv2030958.hstgr.cloud/webhook/vestal-app-router',              // .../webhook/portal-router         (chat messages)
     N8N_CALENDAR_URL: 'https://n8n-t5ly.srv2030958.hstgr.cloud/webhook/vestal-app-calendar',          // bookings for Calendario / Limpieza (session checked)
+    N8N_GUESTS_URL: 'https://n8n-t5ly.srv2030958.hstgr.cloud/webhook/vestal-app-guests',   // guests list for the Huéspedes view (session checked; contact details only for guests Sergio saved)
     N8N_CALENDAR_LINKS_URL: 'https://n8n-t5ly.srv2030958.hstgr.cloud/webhook/vestal-app-calendar-links',   // the two secret calendar links, handed out only after sign-in (never store them in this repo)
     N8N_PUSH_REGISTER_URL: 'https://n8n-t5ly.srv2030958.hstgr.cloud/webhook/vestal-app-push-register',     // .../webhook/portal-push-register  (phone notifications; optional)
     VAPID_PUBLIC_KEY: 'BHB-m0VJrrT1SXSj2mo1PJsmT1Tr_zfMAl_Ivnffa-MV-rhnmFIHsAZ6RMfq7qSiQgibXtfWQr89l3PB7vLfiGQ',          // the PUBLIC key only. Never paste the private key anywhere in this folder.
@@ -317,6 +318,7 @@
 
   function showLogin(notice) {
     if (typeof cal !== 'undefined') { cal.data = null; closePanel(); }   // forget guest data on sign-out
+    if (typeof gst !== 'undefined') { gst.data = null; setup.links = null; closeGuests(); $('guestDialog').open && $('guestDialog').close(); }
     el.portalView.hidden = true; el.loginView.hidden = false;
     setText(el.loginNotice, notice);
     goToStep(1);
@@ -726,7 +728,7 @@
     try {
       const { status, data } = await api(CONFIG.N8N_CHAT_URL, {
         token: session.session_token,
-        body: { channel: 'pwa', workspace: currentWorkspace(), action: { item: String(c.id || ''), do: String(act.id || '') }, timestamp: new Date().toISOString() }
+        body: { channel: 'pwa', workspace: currentWorkspace(), action: Object.assign({ item: String(c.id || ''), do: String(act.id || '') }, act.id === 'guardar' && c.data ? { data: Object.fromEntries(Object.entries(c.data).filter(([k]) => k !== 'pasaporte')) } : {}), timestamp: new Date().toISOString() }
       });
       if (status === 401) { expireSession(); return; }
       if (status < 200 || status >= 300 || !data || data.ok === false) throw new PortalError(S.errServer.replace('{status}', status));
@@ -1045,6 +1047,105 @@
   }
 
   /* ===================================================================
+     12c. Guests view (Huéspedes): left recently, here now, arriving soon.
+     Contact details stay in memory only. The window (days back / ahead) is set in n8n.
+     =================================================================== */
+  const gst = { data: null, back: 7, ahead: 14, loadedAt: 0 };
+  const cleanPhone = (v) => String(v || '').replace(/[^+0-9]/g, '');
+
+  async function loadGuests(force) {
+    if (!force && gst.data && Date.now() - gst.loadedAt < 60000) return true;
+    const body = $('guestsBody');
+    if (!gst.data) body.replaceChildren(mk('p', { class: 'cal-empty', text: 'Cargando…' }));
+    try {
+      const { status, data } = await api(CONFIG.N8N_GUESTS_URL, { token: session.session_token, body: {} });
+      if (status === 401) { closeGuests(); expireSession(); return false; }
+      if (status < 200 || status >= 300 || !data || !Array.isArray(data.guests)) throw new PortalError(S.errNetwork || 'Error');
+      gst.data = data.guests.filter((g) => /^\d{4}-\d{2}-\d{2}$/.test(g.entrada) && /^\d{4}-\d{2}-\d{2}$/.test(g.salida));
+      gst.back = Number(data.atras) || 7; gst.ahead = Number(data.adelante) || 14; gst.loadedAt = Date.now();
+      return true;
+    } catch (e) {
+      if (!gst.data) body.replaceChildren(mk('p', { class: 'cal-empty', text: 'No he podido cargar los huéspedes. Comprueba la conexión y vuelve a intentarlo.' }));
+      return !!gst.data;
+    }
+  }
+
+  const gstDates = (g) => fmt(g.entrada, { weekday: 'short', day: 'numeric', month: 'short' }) + ' → ' + fmt(g.salida, { weekday: 'short', day: 'numeric', month: 'short' });
+  const gstRoom = (g) => (g.edificio ? g.edificio + (g.habitacion !== '' ? ' ' + g.habitacion : '') : 'Habitación por confirmar');
+
+  function renderGuests() {
+    $('gstBtn').setAttribute('aria-pressed', String(!$('guestsPanel').hidden));
+    $('guestsNote').textContent = 'Salieron en los últimos ' + gst.back + ' días, están ahora y llegan en los próximos ' + gst.ahead + '.';
+    const body = $('guestsBody');
+    if (!gst.data) return;
+    const groups = [
+      ['aqui', 'Están ahora', (a, b) => a.salida.localeCompare(b.salida)],
+      ['llega', 'Llegan', (a, b) => a.entrada.localeCompare(b.entrada)],
+      ['salio', 'Salieron', (a, b) => b.salida.localeCompare(a.salida)]
+    ];
+    const nodes = [];
+    groups.forEach(([key, title, cmp]) => {
+      const list = gst.data.filter((g) => g.estado === key).sort(cmp);
+      nodes.push(mk('div', { class: 'cal-group', text: title + ' (' + list.length + ')' }));
+      if (!list.length) nodes.push(mk('p', { class: 'cal-empty', text: 'Nadie.' }));
+      list.forEach((g) => {
+        const icons = (g.telefono ? '📞 ' : '') + (g.email ? '✉️' : '');
+        const row = mk('button', { class: 'guest-row', type: 'button' },
+          mk('span', { class: 'guest-row__name', text: g.nombre }),
+          mk('span', { class: 'guest-row__room', text: gstRoom(g) }),
+          mk('span', { class: 'guest-row__dates', text: gstDates(g) }),
+          mk('span', { class: 'guest-row__icons', text: icons }));
+        row.addEventListener('click', () => openGuest(g));
+        nodes.push(row);
+      });
+    });
+    body.replaceChildren(...nodes);
+  }
+
+  function openGuest(g) {
+    const dlg = $('guestDialog');
+    $('guestName').textContent = g.nombre;
+    $('guestMeta').textContent = gstRoom(g) + ' · ' + gstDates(g);
+    const info = mk('div', { class: 'guest__info' });
+    if (g.personas) info.append(mk('p', { text: 'Personas: ' + g.personas }));
+    if (g.idioma) info.append(mk('p', { text: 'Idioma: ' + g.idioma }));
+    if (g.telefono) info.append(mk('p', { text: 'Teléfono: ' + g.telefono }));
+    if (g.email) info.append(mk('p', { text: 'Email: ' + g.email }));
+    const acts = $('guestActions'); acts.replaceChildren();
+    const tel = cleanPhone(g.telefono);
+    if (tel) {
+      acts.append(mk('a', { class: 'btn btn--primary', href: 'tel:' + tel, text: 'Llamar' }));
+      acts.append(mk('a', { class: 'btn', href: 'sms:' + tel, text: 'Mensaje' }));
+    }
+    if (g.email) acts.append(mk('a', { class: 'btn', href: 'mailto:' + g.email, text: 'Email' }));
+    if (!tel && !g.email) info.append(mk('p', { class: 'setup__warn', text: 'Todavía no hay contacto guardado. Sube una captura de esta reserva en el chat y pulsa Guardar.' }));
+    $('guestInfo').replaceChildren(info);
+    if (dlg.showModal) dlg.showModal();
+  }
+
+  function closeGuests() {
+    const p = $('guestsPanel'); if (p) p.hidden = true;
+    $('gstBtn').setAttribute('aria-pressed', 'false');
+    if (!cal.mode) { $('chat').hidden = false; document.querySelector('.composer').hidden = false; }
+  }
+
+  async function openGuests() {
+    const p = $('guestsPanel');
+    if (!p.hidden) { closeGuests(); return; }
+    closePanel();                       // calendar / cleaning view off
+    p.hidden = false; $('chat').hidden = true; document.querySelector('.composer').hidden = true;
+    renderGuests();
+    if (await loadGuests(false)) renderGuests();
+  }
+
+  function bindGuests() {
+    $('gstBtn').addEventListener('click', openGuests);
+    $('guestsClose').addEventListener('click', closeGuests);
+    $('guestClose').addEventListener('click', () => $('guestDialog').close());
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && !$('guestsPanel').hidden) loadGuests(true).then((ok) => { if (ok) renderGuests(); }); });
+  }
+
+  /* ===================================================================
      13. Portal view
      =================================================================== */
   function showPortal() {
@@ -1359,6 +1460,7 @@
   async function openPanel(mode) {
     if (cal.mode === mode && !el.panel.hidden) { closePanel(); return; }
     cal.mode = mode;
+    { const gp = $('guestsPanel'); if (gp) { gp.hidden = true; $('gstBtn').setAttribute('aria-pressed', 'false'); } }
     if (!cal.cursor) cal.cursor = todayIso();
     cal.cursor = startOfRange(cal.cursor);
     el.panel.hidden = false; $('chat').hidden = true; document.querySelector('.composer').hidden = true;
@@ -1395,7 +1497,7 @@
   }
 
   function init() {
-    applyBranding(); applyStrings(); applyLegalLinks(); updateLangButtons(); bindEvents(); bindSetup(); initIosBanner();
+    applyBranding(); applyStrings(); applyLegalLinks(); updateLangButtons(); bindEvents(); bindSetup(); bindGuests(); initIosBanner();
     document.querySelectorAll('[data-lang-toggle]').forEach((b) => b.addEventListener('click', toggleLang));
     // Old-style links with ?token=... are not used any more: strip anything sensitive from the address bar just in case
     if (/[?&](token|client_id|session_token)=/.test(window.location.search)) {

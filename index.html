@@ -22,7 +22,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="Vestal Hoy">
 
-  <link rel="stylesheet" href="styles.css?v=31">
+  <link rel="stylesheet" href="styles.css?v=32">
 </head>
 <body>
   <div class="app" id="app">
@@ -121,6 +121,10 @@
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 3.5 10 12M7 12h7.5l1.5 8.5H5.5Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"/><path d="M9 16.5v4M12.5 16.5v4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
             <span>Limpieza</span>
           </button>
+          <button class="view-btn" id="gstBtn" type="button" aria-pressed="false">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8.5" r="3.3" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M3 20c.4-3.4 3-5.5 6-5.5s5.6 2.1 6 5.5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><path d="M16.5 5.5a3 3 0 0 1 0 6M18.5 14.7c1.6.7 2.6 2.3 2.8 4.3" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
+            <span>Huéspedes</span>
+          </button>
         </nav>
 
         <div class="topbar__actions">
@@ -136,7 +140,7 @@
               <button class="menu__item" id="infoBtn" type="button" role="menuitem" data-i18n="infoLabel">Información legal</button>
               <button class="menu__item" id="clearBtn" type="button" role="menuitem" data-i18n="clearChat">Limpiar chat</button>
               <button class="menu__item menu__item--exit" id="logoutBtn" type="button" role="menuitem" data-i18n="logout">Cerrar sesión</button>
-              <span class="menu__ver">v31</span>
+              <span class="menu__ver">v32</span>
             </dialog>
           </div>
         </div>
@@ -170,6 +174,30 @@
           <div id="panelBody"></div>
         </div>
       </section>
+
+      <!-- Guests view: guests who left recently, who are here, who arrives soon. Contact details are kept in memory only, never saved on the phone. -->
+      <section class="panel" id="guestsPanel" hidden aria-live="polite">
+        <div class="panel__inner">
+          <div class="panel__head">
+            <h2 class="panel__title">Huéspedes</h2>
+            <button class="icon-btn" id="guestsClose" type="button" aria-label="Volver al chat" title="Volver al chat">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+            </button>
+          </div>
+          <p class="panel__note" id="guestsNote"></p>
+          <div id="guestsBody"></div>
+        </div>
+      </section>
+
+      <dialog class="legal guest" id="guestDialog" aria-labelledby="guestName">
+        <div class="legal__box">
+          <h2 id="guestName"></h2>
+          <p class="setup__tip" id="guestMeta"></p>
+          <div id="guestInfo"></div>
+          <div class="setup__btns" id="guestActions"></div>
+          <button class="btn" id="guestClose" type="button">Cerrar</button>
+        </div>
+      </dialog>
 
       <main class="chat" id="chat" aria-live="polite" aria-relevant="additions">
         <div class="chat__inner" id="messages">
@@ -230,6 +258,6 @@
   </div>
 
   <noscript>Este portal necesita JavaScript.</noscript>
-  <script src="app.js?v=31" defer></script>
+  <script src="app.js?v=32" defer></script>
 </body>
 </html>

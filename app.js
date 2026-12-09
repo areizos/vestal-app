@@ -13,7 +13,7 @@
 
   // Build number of THIS copy of the app. Must match version.json on every deploy
   // (run: python3 tools/bump-build.py, which updates every place at once).
-  const APP_BUILD = 44;
+  const APP_BUILD = 45;
 
   /* ===================================================================
      1. SETTINGS: the only block you normally need to edit

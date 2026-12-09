@@ -498,3 +498,7 @@ dialog.menu__list::backdrop { background: transparent; }
 /* The top bar floats, so the content starts below it (height is set from app.js) */
 .chat__inner { padding-top: calc(1.25rem + var(--topbar-h, 0px)); }
 .portal .panel__inner { padding-top: calc(1rem + var(--topbar-h, 0px)); }
+
+/* About pleko dialog: logo centred, then the bold line at body size */
+.about__logo { display: block; height: 40px; width: auto; margin: .2rem auto .9rem; }
+.about__title { margin: 0 0 .5rem; text-align: center; }

@@ -502,4 +502,11 @@ dialog.menu__list::backdrop { background: transparent; }
 /* About pleko dialog: logo centred, then the bold line at body size */
 .about__logo { display: block; height: 40px; width: auto; margin: .2rem auto .9rem; }
 .about__title { margin: 0 0 .5rem; text-align: center; }
+#aboutDialog { width: 100%; height: 100%; max-width: none; max-height: none; border: 0; border-radius: 0; }
+#aboutDialog[open] { display: flex; }
+#aboutDialog .legal__box { flex: 1; width: 100%; max-width: 440px; margin: 0 auto; align-content: center; justify-items: center; text-align: center;
+  padding: calc(env(safe-area-inset-top) + 1.5rem) 1.4rem calc(env(safe-area-inset-bottom) + 1.2rem); grid-template-rows: auto auto auto auto auto 1fr; }
+#aboutDialog .legal__box p { font-size: 1rem; }
+.about__qr { display: block; width: 200px; height: 200px; margin: .6rem auto; border-radius: 12px; border: 1px solid var(--border); }
+.about__close { align-self: end; width: 100%; max-width: 320px; margin-top: auto; }
 .about__links { display: flex; flex-wrap: wrap; justify-content: center; gap: .4rem 1.4rem; margin: .4rem 0 1rem; }

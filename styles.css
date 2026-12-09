@@ -502,3 +502,4 @@ dialog.menu__list::backdrop { background: transparent; }
 /* About pleko dialog: logo centred, then the bold line at body size */
 .about__logo { display: block; height: 40px; width: auto; margin: .2rem auto .9rem; }
 .about__title { margin: 0 0 .5rem; text-align: center; }
+.about__links { display: flex; flex-wrap: wrap; justify-content: center; gap: .4rem 1.4rem; margin: .4rem 0 1rem; }

@@ -13,7 +13,7 @@
 
   // Build number of THIS copy of the app. Must match version.json on every deploy
   // (run: python3 tools/bump-build.py, which updates every place at once).
-  const APP_BUILD = 47;
+  const APP_BUILD = 48;
 
   /* ===================================================================
      1. SETTINGS: the only block you normally need to edit
@@ -1441,11 +1441,35 @@
     return h + '</div>';
   }
 
+  // WhatsApp message for the cleaning company: rooms only (no guest names), same-day arrivals first
+  function cleaningLines(iso) {
+    const { ins, outs } = dayInfo(iso);
+    if (!outs.length) return '';
+    const nextIn = (b) => ins.find((i) => i.edificio === b.edificio && i.habitacion === b.habitacion);
+    const room = (b) => (b.edificio === 'Domo' ? 'Hab. ' + b.habitacion : (b.habitacion || b.edificio));
+    let t = '*' + fmt(iso, { weekday: 'long', day: 'numeric', month: 'short' }) + '*\n';
+    ['Domo', 'Classic'].forEach((bld) => {
+      const g = outs.filter((b) => b.edificio === bld)
+        .sort((a, b) => (!!nextIn(b) - !!nextIn(a)) || String(a.habitacion).localeCompare(String(b.habitacion)));
+      if (!g.length) return;
+      t += '_' + bld + '_\n' + g.map((b) => { const n = nextIn(b); return '🔴 ' + room(b) + ': salida' + (n ? ' · 🟢 entra hoy' + (n.pers ? ' (' + n.pers + ' pers)' : '') + ' ⚠️ prioridad' : ''); }).join('\n') + '\n';
+    });
+    return t;
+  }
+  function cleaningLink(days) {
+    const body = days.map(cleaningLines).filter(Boolean).join('\n');
+    if (!body) return '';
+    const text = '*Limpieza Vestal*\n\n' + body + '\nGracias 🙏';
+    return 'https://wa.me/?text=' + encodeURIComponent(text);
+  }
+  const waBtn = (days, label) => { const u = cleaningLink(days); return u ? '<a class="wa-btn" href="' + esc(u) + '" target="_blank" rel="noopener">' + label + '</a>' : ''; };
+
   function dayCardCleaning(iso) {
     const { ins, outs } = dayInfo(iso);
     const isToday = iso === todayIso();
     let h = '<div class="cal-day' + (isToday ? ' cal-day--today' : '') + '"><div class="cal-day__h"><span>' + esc(fmt(iso, { weekday: 'long', day: 'numeric', month: 'short' })) + (isToday ? ' · hoy' : '') + '</span><small>' + outs.length + ' por limpiar</small></div>';
     if (!outs.length) return h + '<p class="cal-empty">Nada que limpiar.</p></div>';
+    h += waBtn([iso], '📲 Enviar este día por WhatsApp');
     // Rooms where someone arrives the same day go first: they must be ready before check-in
     const arriving = (b) => ins.some((i) => i.edificio === b.edificio && i.habitacion === b.habitacion);
     const sorted = outs.slice().sort((a, b) => (arriving(b) - arriving(a)) || a.edificio.localeCompare(b.edificio) || String(a.habitacion).localeCompare(String(b.habitacion)));
@@ -1492,7 +1516,10 @@
     const card = cal.mode === 'clean' ? dayCardCleaning : (iso) => dayCardCalendar(iso, cal.range !== 'day');
     let h = '';
     if (cal.range === 'day') h = card(cal.cursor);
-    else if (cal.range === 'week') for (let i = 0; i < 7; i++) h += card(addDays(cal.cursor, i));
+    else if (cal.range === 'week') {
+      if (cal.mode === 'clean') h += waBtn([0, 1, 2, 3, 4, 5, 6].map((i) => addDays(cal.cursor, i)), '📲 Enviar la semana por WhatsApp');
+      for (let i = 0; i < 7; i++) h += card(addDays(cal.cursor, i));
+    }
     else h = renderMonth();
     $('panelBody').innerHTML = h;
   }
@@ -1536,6 +1563,7 @@
     $('prevBtn').addEventListener('click', () => step(-1));
     $('nextBtn').addEventListener('click', () => step(1));
     $('todayBtn').addEventListener('click', () => { cal.cursor = startOfRange(todayIso()); renderPanel(); });
+    $('panelBody').addEventListener('click', (e) => { const w = e.target.closest('.wa-btn'); if (w && demoMode) { e.preventDefault(); toast(S.demoBlocked); } }, true);
     $('panelBody').addEventListener('click', (e) => { const c = e.target.closest('[data-day]'); if (!c) return; cal.range = 'day'; cal.cursor = c.dataset.day; renderPanel(); });
     // Refresh when the app comes back to the front with a panel open
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && cal.mode) loadBookings(true).then((ok) => { if (ok) renderPanel(); }); });

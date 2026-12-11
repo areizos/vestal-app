@@ -13,7 +13,7 @@
 
   // Build number of THIS copy of the app. Must match version.json on every deploy
   // (run: python3 tools/bump-build.py, which updates every place at once).
-  const APP_BUILD = 50;
+  const APP_BUILD = 51;
 
   /* ===================================================================
      1. SETTINGS: the only block you normally need to edit
@@ -1092,6 +1092,75 @@
   const gstDates = (g) => fmt(g.entrada, { weekday: 'short', day: 'numeric', month: 'short' }) + ' → ' + fmt(g.salida, { weekday: 'short', day: 'numeric', month: 'short' });
   const gstRoom = (g) => (g.edificio ? g.edificio + (g.habitacion !== '' ? ' ' + g.habitacion : '') : 'Habitación por confirmar');
 
+
+  // ---- WhatsApp templates for guests (device-only edits; defaults are drafts until Sergio sends his own texts) ----
+  const TPL_KEYS = [['llegada', '💬 Llegada'], ['dni', '🪪 DNI'], ['salida', '👋 Salida'], ['resena', '⭐ Reseña']];
+  const TPL_DEFAULT = {
+    es: {
+      llegada: 'Hola {nombre} 👋 Soy Sergio, de Vestal Cambrils. ¡Os esperamos el {entrada}! Vuestro alojamiento: {suite}. ¿A qué hora más o menos llegaréis? Así lo tenemos todo listo. ¡Hasta pronto!',
+      dni: 'Hola {nombre}. Para vuestra estancia del {entrada} al {salida}, la ley nos obliga a registrar el documento de identidad (DNI o pasaporte) de cada huésped adulto. ¿Nos lo podéis enviar antes de llegar? ¡Gracias!',
+      salida: 'Hola {nombre}, esperamos que estéis disfrutando de Cambrils. Os recordamos que mañana, {salida}, es el día de salida. Si necesitáis algo, aquí estamos. ¡Buen viaje!',
+      resena: 'Hola {nombre}, ¡gracias por alojaros en Vestal! Si os ha gustado la estancia, una reseña en Booking nos ayudaría muchísimo. ¡Esperamos veros pronto!'
+    },
+    en: {
+      llegada: 'Hi {nombre} 👋 This is Sergio from Vestal Cambrils. We look forward to welcoming you on {entrada}! Your room: {suite}. Roughly what time will you arrive? That way everything will be ready for you. See you soon!',
+      dni: 'Hi {nombre}. For your stay from {entrada} to {salida}, Spanish law requires us to register the ID document (ID card or passport) of each adult guest. Could you send it to us before you arrive? Thank you!',
+      salida: 'Hi {nombre}, we hope you are enjoying Cambrils. Just a reminder that tomorrow, {salida}, is your check-out day. If you need anything, we are here. Have a safe trip!',
+      resena: 'Hi {nombre}, thank you for staying at Vestal! If you enjoyed your stay, a review on Booking would help us a lot. We hope to see you again!'
+    },
+    fr: {
+      llegada: 'Bonjour {nombre} 👋 Ici Sergio, de Vestal Cambrils. Nous vous attendons le {entrada} ! Votre logement : {suite}. Vers quelle heure pensez-vous arriver ? Ainsi tout sera prêt. À bientôt !',
+      dni: 'Bonjour {nombre}. Pour votre séjour du {entrada} au {salida}, la loi espagnole nous oblige à enregistrer la pièce d’identité (carte d’identité ou passeport) de chaque voyageur adulte. Pourriez-vous nous l’envoyer avant votre arrivée ? Merci !',
+      salida: 'Bonjour {nombre}, nous espérons que vous profitez de Cambrils. Petit rappel : demain, {salida}, c’est le jour du départ. Si vous avez besoin de quoi que ce soit, nous sommes là. Bon voyage !',
+      resena: 'Bonjour {nombre}, merci d’avoir séjourné chez Vestal ! Si votre séjour vous a plu, un avis sur Booking nous aiderait beaucoup. Au plaisir de vous revoir !'
+    }
+  };
+  const tplLang = (g) => { const l = String(g.idioma || '').toLowerCase(); return l.startsWith('es') ? 'es' : l.startsWith('fr') ? 'fr' : l ? 'en' : 'es'; };
+  const tplText = (key, lang) => { const own = local.get('vestal-templates'); return (own[lang] && own[lang][key]) || TPL_DEFAULT[lang][key]; };
+  const LOCALE = { es: 'es-ES', en: 'en-GB', fr: 'fr-FR' };
+  function fillTpl(key, g) {
+    const lang = tplLang(g);
+    const d = (iso) => dateOf(iso).toLocaleDateString(LOCALE[lang], { weekday: 'long', day: 'numeric', month: 'long' });
+    const first = String(g.nombre || '').trim().split(/\s+/)[0] || '';
+    return tplText(key, lang).replace(/\{nombre\}/g, first).replace(/\{entrada\}/g, d(g.entrada)).replace(/\{salida\}/g, d(g.salida))
+      .replace(/\{suite\}/g, gstRoom(g)).replace(/\{personas\}/g, String(g.personas || ''));
+  }
+  const guestKey = (g) => (g.nombre || '') + '|' + g.entrada;
+  const sentMarks = () => local.get('vestal-wa-sent');                    // { guestKey: { llegada: '2026-12-11', … } }
+  function markSent(g, key) { const m = sentMarks(); (m[guestKey(g)] = m[guestKey(g)] || {})[key] = todayIso(); local.set('vestal-wa-sent', m); }
+  const wasSent = (g, key) => !!(sentMarks()[guestKey(g)] || {})[key];
+  // Which message is due for a guest today (shown as a reminder at the top of Huéspedes)
+  function dueMessages(g) {
+    const t = todayIso(), out = [];
+    if (g.entrada > t && g.entrada <= addDays(t, 3) && !wasSent(g, 'dni')) out.push('dni');
+    if (g.entrada === addDays(t, 1) && !wasSent(g, 'llegada')) out.push('llegada');
+    if (g.salida === addDays(t, 1) && !wasSent(g, 'salida')) out.push('salida');
+    if (g.salida < t && g.salida >= addDays(t, -2) && !wasSent(g, 'resena')) out.push('resena');
+    return out;
+  }
+  async function sendTpl(g, key) {
+    if (demoMode) { toast(S.demoBlocked); return; }
+    const text = fillTpl(key, g); const tel = cleanPhone(g.telefono).replace(/^\+/, '');
+    markSent(g, key);
+    if (tel) { window.open('https://wa.me/' + (/^[6789]\d{8}$/.test(tel) ? '34' + tel : tel) + '?text=' + encodeURIComponent(text), '_blank', 'noopener'); }
+    else { try { await navigator.clipboard.writeText(text); toast('Sin teléfono guardado: texto copiado. Pégalo en el chat de Booking.'); } catch { window.open('https://wa.me/?text=' + encodeURIComponent(text), '_blank', 'noopener'); } }
+    renderGuests();
+  }
+  function templatesEditor() {
+    const box = mk('details', { class: 'cleaners tpl-edit' }, mk('summary', { text: '✏️ Plantillas de WhatsApp' }));
+    const selK = mk('select', { 'aria-label': 'Plantilla' }); TPL_KEYS.forEach(([k, l]) => selK.append(mk('option', { value: k, text: l })));
+    const selL = mk('select', { 'aria-label': 'Idioma' }); [['es', 'Español'], ['en', 'English'], ['fr', 'Français']].forEach(([k, l]) => selL.append(mk('option', { value: k, text: l })));
+    const ta = mk('textarea', { rows: '6', 'aria-label': 'Texto de la plantilla' });
+    const load = () => { ta.value = tplText(selK.value, selL.value); };
+    selK.addEventListener('change', load); selL.addEventListener('change', load); load();
+    const save = mk('button', { class: 'btn btn--small btn--primary', type: 'button', text: 'Guardar' });
+    save.addEventListener('click', () => { const own = local.get('vestal-templates'); (own[selL.value] = own[selL.value] || {})[selK.value] = ta.value.trim(); local.set('vestal-templates', own); toast('Plantilla guardada en este móvil'); });
+    const reset = mk('button', { class: 'btn btn--small', type: 'button', text: 'Restablecer' });
+    reset.addEventListener('click', () => { const own = local.get('vestal-templates'); if (own[selL.value]) delete own[selL.value][selK.value]; local.set('vestal-templates', own); load(); toast('Texto original restablecido'); });
+    box.append(mk('p', { class: 'cleaners__hint', text: 'Puedes usar {nombre}, {entrada}, {salida}, {suite} y {personas}. Se guardan solo en este móvil.' }), mk('div', { class: 'tpl-edit__sel' }, selK, selL), ta, mk('div', { class: 'card__actions' }, save, reset));
+    return box;
+  }
+
   function renderGuests() {
     $('gstBtn').setAttribute('aria-pressed', String(!$('guestsPanel').hidden));
     $('guestsNote').textContent = 'Salieron en los últimos ' + gst.back + ' días, están ahora y llegan en los próximos ' + gst.ahead + '.';
@@ -1103,6 +1172,16 @@
       ['salio', 'Salieron', (a, b) => b.salida.localeCompare(a.salida)]
     ];
     const nodes = [];
+    const due = gst.data.map((g) => ({ g, keys: dueMessages(g) })).filter((x) => x.keys.length);
+    if (due.length) {
+      nodes.push(mk('div', { class: 'cal-group', text: 'Mensajes para hoy (' + due.reduce((n, x) => n + x.keys.length, 0) + ')' }));
+      due.forEach(({ g, keys }) => keys.forEach((k) => {
+        const lbl = TPL_KEYS.find((t) => t[0] === k)[1];
+        const b = mk('button', { class: 'due-row', type: 'button' }, mk('span', { text: lbl }), mk('span', { class: 'due-row__who', text: (g.nombre || '').split(/\s+/)[0] + ' · ' + gstRoom(g) }), mk('span', { class: 'due-row__go', text: 'Enviar ›' }));
+        b.addEventListener('click', () => sendTpl(g, k));
+        nodes.push(b);
+      }));
+    }
     groups.forEach(([key, title, cmp]) => {
       const list = gst.data.filter((g) => g.estado === key).sort(cmp);
       nodes.push(mk('div', { class: 'cal-group', text: title + ' (' + list.length + ')' }));
@@ -1118,6 +1197,7 @@
         nodes.push(row);
       });
     });
+    nodes.push(templatesEditor());
     body.replaceChildren(...nodes);
   }
 
@@ -1137,6 +1217,9 @@
       acts.append(mk('a', { class: 'btn', href: 'sms:' + tel, text: 'Mensaje' }));
     }
     if (g.email) acts.append(mk('a', { class: 'btn', href: 'mailto:' + g.email, text: 'Email' }));
+    const wa = mk('div', { class: 'wa-tpls' }, mk('p', { class: 'wa-tpls__h', text: 'WhatsApp (' + tplLang(g).toUpperCase() + ')' + (tel ? '' : ' · sin teléfono: se copia el texto') }));
+    TPL_KEYS.forEach(([k, l]) => { const b = mk('button', { class: 'btn btn--small' + (wasSent(g, k) ? ' is-sent' : ''), type: 'button', text: l + (wasSent(g, k) ? ' ✓' : '') }); b.addEventListener('click', () => { sendTpl(g, k); dlg.close(); }); wa.append(b); });
+    info.append(wa);
     if (!tel && !g.email) info.append(mk('p', { class: 'setup__warn', text: 'Todavía no hay contacto guardado. Sube una captura de esta reserva en el chat y pulsa Guardar.' }));
     $('guestInfo').replaceChildren(info);
     if (dlg.showModal) dlg.showModal();

@@ -576,3 +576,11 @@ button.wa-btn--both, .cal-day button.wa-btn--both { background: transparent; col
 .job__comp { border: 1px solid var(--border); background: var(--surface); border-radius: 999px; padding: .3rem .7rem; font: 600 .8rem var(--font-ui); color: var(--text); min-height: 32px; }
 .job__sent { color: #128C4A; font-weight: 600; }
 .job__todo { color: #CC5500; }
+
+/* Pendiente de avisar: quiet box, two small app-style buttons side by side (build 57) */
+.pending { border: 1px solid var(--border); border-left: 3px solid #CC5500; background: var(--surface); }
+.pending__btns { display: flex; gap: .5rem; margin: .35rem 0 .2rem; }
+.pending .wa-btn, .pending button.wa-btn--both { flex: 1 1 0; width: auto; margin: 0; display: inline-flex; align-items: center; justify-content: center; gap: .3rem;
+  border-radius: var(--radius-sm); padding: .4rem .6rem; font: 600 .82rem/1.2 var(--font-ui); text-decoration: none; white-space: nowrap; }
+.pending a.wa-btn { background: var(--accent); color: var(--accent-contrast); border: 1px solid var(--accent); }
+.pending button.wa-btn--both { background: var(--surface); color: var(--text); border: 1px solid var(--border); }

@@ -13,7 +13,7 @@
 
   // Build number of THIS copy of the app. Must match version.json on every deploy
   // (run: python3 tools/bump-build.py, which updates every place at once).
-  const APP_BUILD = 48;
+  const APP_BUILD = 49;
 
   /* ===================================================================
      1. SETTINGS: the only block you normally need to edit
@@ -1441,28 +1441,58 @@
     return h + '</div>';
   }
 
-  // WhatsApp message for the cleaning company: rooms only (no guest names), same-day arrivals first
-  function cleaningLines(iso) {
-    const { ins, outs } = dayInfo(iso);
-    if (!outs.length) return '';
+  // Device-only settings for cleaning (never sent to the server): cleaning company numbers per building and guest arrival times
+  const local = {
+    get(k) { try { return JSON.parse(localStorage.getItem(k)) || {}; } catch { return {}; } },
+    set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* ignore */ } }
+  };
+  const cleaners = () => local.get('vestal-cleaners');          // { Domo: '34600…', Classic: '34…' }
+  const arrivals = () => local.get('vestal-arrivals');          // { bookingId: 'HH:MM' }
+  const arrivalOf = (b) => (b && arrivals()[b.id]) || '';
+  // Rooms with a same-day arrival first, earliest arrival first (no time = after the timed ones), then by room
+  function cleanOrder(outs, ins) {
     const nextIn = (b) => ins.find((i) => i.edificio === b.edificio && i.habitacion === b.habitacion);
+    const key = (b) => { const n = nextIn(b); return n ? (arrivalOf(n) || '99:99') : 'zz'; };
+    return { nextIn, sorted: outs.slice().sort((a, b) => key(a).localeCompare(key(b)) || a.edificio.localeCompare(b.edificio) || String(a.habitacion).localeCompare(String(b.habitacion))) };
+  }
+
+  // WhatsApp message for the cleaning company: rooms only (no guest names)
+  function cleaningLines(iso, onlyBld) {
+    let { ins, outs } = dayInfo(iso);
+    if (onlyBld) { ins = ins.filter((b) => b.edificio === onlyBld); outs = outs.filter((b) => b.edificio === onlyBld); }
+    if (!outs.length) return '';
+    const { nextIn, sorted } = cleanOrder(outs, ins);
     const room = (b) => (b.edificio === 'Domo' ? 'Hab. ' + b.habitacion : (b.habitacion || b.edificio));
     let t = '*' + fmt(iso, { weekday: 'long', day: 'numeric', month: 'short' }) + '*\n';
     ['Domo', 'Classic'].forEach((bld) => {
-      const g = outs.filter((b) => b.edificio === bld)
-        .sort((a, b) => (!!nextIn(b) - !!nextIn(a)) || String(a.habitacion).localeCompare(String(b.habitacion)));
+      const g = sorted.filter((b) => b.edificio === bld);
       if (!g.length) return;
-      t += '_' + bld + '_\n' + g.map((b) => { const n = nextIn(b); return '🔴 ' + room(b) + ': salida' + (n ? ' · 🟢 entra hoy' + (n.pers ? ' (' + n.pers + ' pers)' : '') + ' ⚠️ prioridad' : ''); }).join('\n') + '\n';
+      t += '_' + bld + '_\n' + g.map((b) => { const n = nextIn(b); const at = arrivalOf(n); return '🔴 ' + room(b) + ': salida' + (n ? ' · 🟢 entra ' + (at ? 'a las ' + at : 'hoy') + (n.pers ? ' (' + n.pers + ' pers)' : '') + ' ⚠️ prioridad' : ''); }).join('\n') + '\n';
     });
     return t;
   }
-  function cleaningLink(days) {
-    const body = days.map(cleaningLines).filter(Boolean).join('\n');
+  function cleaningLink(days, onlyBld, phone) {
+    const body = days.map((d) => cleaningLines(d, onlyBld)).filter(Boolean).join('\n');
     if (!body) return '';
     const text = '*Limpieza Vestal*\n\n' + body + '\nGracias 🙏';
-    return 'https://wa.me/?text=' + encodeURIComponent(text);
+    return 'https://wa.me/' + (phone || '') + '?text=' + encodeURIComponent(text);
   }
-  const waBtn = (days, label) => { const u = cleaningLink(days); return u ? '<a class="wa-btn" href="' + esc(u) + '" target="_blank" rel="noopener">' + label + '</a>' : ''; };
+  // One button, or one per building when each building has its own cleaning company
+  function waBtn(days, label) {
+    const c = cleaners(); const num = (b) => { const n = String(c[b] || '').replace(/\D/g, ''); return /^[6789]\d{8}$/.test(n) ? '34' + n : n; };   // Spanish mobile without +34
+    const blds = cal.bld ? [cal.bld] : ['Domo', 'Classic'];
+    const split = !cal.bld && (num('Domo') || num('Classic')) && num('Domo') !== num('Classic');   // different (or only one) company number: one button per building
+    const groups = split ? blds.map((b) => ({ bld: b, phone: num(b), label: label + ' · ' + b }))
+      : [{ bld: cal.bld || '', phone: cal.bld ? num(cal.bld) : num('Domo'), label }];
+    return groups.map((g) => { const u = cleaningLink(days, g.bld, g.phone); return u ? '<a class="wa-btn" href="' + esc(u) + '" target="_blank" rel="noopener">' + g.label + '</a>' : ''; }).join('');
+  }
+  function cleanersForm() {
+    const c = cleaners();
+    return '<details class="cleaners"><summary>⚙️ Números de las empresas de limpieza</summary>'
+      + '<p class="cleaners__hint">Se guardan solo en este móvil. Con número, el botón verde abre directamente ese chat; sin número, WhatsApp te deja elegir.</p>'
+      + ['Domo', 'Classic'].map((b) => '<label class="cleaners__row"><span>' + b + '</span><input type="tel" inputmode="tel" placeholder="+34 600 000 000" data-cleaner="' + b + '" value="' + esc(c[b] || '') + '"></label>').join('')
+      + '</details>';
+  }
 
   function dayCardCleaning(iso) {
     const { ins, outs } = dayInfo(iso);
@@ -1470,13 +1500,11 @@
     let h = '<div class="cal-day' + (isToday ? ' cal-day--today' : '') + '"><div class="cal-day__h"><span>' + esc(fmt(iso, { weekday: 'long', day: 'numeric', month: 'short' })) + (isToday ? ' · hoy' : '') + '</span><small>' + outs.length + ' por limpiar</small></div>';
     if (!outs.length) return h + '<p class="cal-empty">Nada que limpiar.</p></div>';
     h += waBtn([iso], '📲 Enviar este día por WhatsApp');
-    // Rooms where someone arrives the same day go first: they must be ready before check-in
-    const arriving = (b) => ins.some((i) => i.edificio === b.edificio && i.habitacion === b.habitacion);
-    const sorted = outs.slice().sort((a, b) => (arriving(b) - arriving(a)) || a.edificio.localeCompare(b.edificio) || String(a.habitacion).localeCompare(String(b.habitacion)));
+    const { nextIn, sorted } = cleanOrder(outs, ins);
     ['Domo', 'Classic'].forEach((bld) => {
       const g = sorted.filter((b) => b.edificio === bld);
       if (!g.length) return;
-      h += '<div class="cal-group">' + bld + '</div>' + g.map((b) => rowHtml(b, 'out', arriving(b) ? '<span class="tag">Entra hoy</span>' : '')).join('');
+      h += '<div class="cal-group">' + bld + '</div>' + g.map((b) => { const n = nextIn(b); return rowHtml(b, 'out', n ? '<span class="tag">Entra hoy</span>' : '') + (n ? '<label class="arr">🕒 Llega <input type="time" class="arr-time" data-booking="' + esc(n.id) + '" value="' + esc(arrivalOf(n)) + '" aria-label="Hora de llegada"> <small>' + esc(n.pers ? n.pers + ' pers' : '') + '</small></label>' : ''); }).join('');
     });
     return h + '</div>';
   }
@@ -1521,6 +1549,7 @@
       for (let i = 0; i < 7; i++) h += card(addDays(cal.cursor, i));
     }
     else h = renderMonth();
+    if (cal.mode === 'clean' && cal.range !== 'month') h += cleanersForm();
     $('panelBody').innerHTML = h;
   }
 
@@ -1563,6 +1592,11 @@
     $('prevBtn').addEventListener('click', () => step(-1));
     $('nextBtn').addEventListener('click', () => step(1));
     $('todayBtn').addEventListener('click', () => { cal.cursor = startOfRange(todayIso()); renderPanel(); });
+    $('panelBody').addEventListener('change', (e) => {
+      const t = e.target;
+      if (t.matches('[data-cleaner]')) { const c = cleaners(); c[t.dataset.cleaner] = t.value.trim(); local.set('vestal-cleaners', c); toast('Número guardado en este móvil'); renderPanel(); const d = document.querySelector('.cleaners'); if (d) d.open = true; }
+      else if (t.matches('.arr-time')) { const a = arrivals(); if (t.value) a[t.dataset.booking] = t.value; else delete a[t.dataset.booking]; local.set('vestal-arrivals', a); renderPanel(); }
+    });
     $('panelBody').addEventListener('click', (e) => { const w = e.target.closest('.wa-btn'); if (w && demoMode) { e.preventDefault(); toast(S.demoBlocked); } }, true);
     $('panelBody').addEventListener('click', (e) => { const c = e.target.closest('[data-day]'); if (!c) return; cal.range = 'day'; cal.cursor = c.dataset.day; renderPanel(); });
     // Refresh when the app comes back to the front with a panel open

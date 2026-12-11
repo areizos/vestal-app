@@ -13,7 +13,7 @@
 
   // Build number of THIS copy of the app. Must match version.json on every deploy
   // (run: python3 tools/bump-build.py, which updates every place at once).
-  const APP_BUILD = 55;
+  const APP_BUILD = 56;
 
   /* ===================================================================
      1. SETTINGS: the only block you normally need to edit
@@ -29,6 +29,7 @@
     N8N_CONFIG_URL: 'https://n8n-t5ly.srv2030958.hstgr.cloud/webhook/vestal-app-config',            // .../webhook/portal-config         (workspace details, checks the session)
     N8N_CHAT_URL: 'https://n8n-t5ly.srv2030958.hstgr.cloud/webhook/vestal-app-router',              // .../webhook/portal-router         (chat messages)
     N8N_CALENDAR_URL: 'https://n8n-t5ly.srv2030958.hstgr.cloud/webhook/vestal-app-calendar',          // bookings for Calendario / Limpieza (session checked)
+    N8N_BUILDINGS_URL: 'https://n8n-t5ly.srv2030958.hstgr.cloud/webhook/vestal-app-buildings',   // door/cofre codes + WiFi per building (session checked; never store codes in this repo)
     N8N_GUESTS_URL: 'https://n8n-t5ly.srv2030958.hstgr.cloud/webhook/vestal-app-guests',   // guests list for the Huéspedes view (session checked; contact details only for guests Sergio saved)
     N8N_CALENDAR_LINKS_URL: 'https://n8n-t5ly.srv2030958.hstgr.cloud/webhook/vestal-app-calendar-links',   // the two secret calendar links, handed out only after sign-in (never store them in this repo)
     N8N_PUSH_REGISTER_URL: 'https://n8n-t5ly.srv2030958.hstgr.cloud/webhook/vestal-app-push-register',     // .../webhook/portal-push-register  (phone notifications; optional)
@@ -317,13 +318,13 @@
   // Server says the session is no longer valid (401): wipe and go back to the email screen
   function expireSession() {
     wipeStorage();
-    session = null; history = [];
+    session = null; history = []; srvBld.data = null;
     showLogin(S.sessionExpired);
   }
 
   function logout() {
     wipeStorage();
-    session = null; history = [];
+    session = null; history = []; srvBld.data = null;
     showLogin(S.loggedOut);
   }
 
@@ -1077,11 +1078,13 @@
     const body = $('guestsBody');
     if (!gst.data) body.replaceChildren(mk('p', { class: 'cal-empty', text: 'Cargando…' }));
     try {
+      const bp = loadBuildings(force);
       const { status, data } = await api(CONFIG.N8N_GUESTS_URL, { token: session.session_token, body: {} });
       if (status === 401) { closeGuests(); expireSession(); return false; }
       if (status < 200 || status >= 300 || !data || !Array.isArray(data.guests)) throw new PortalError(S.errNetwork || 'Error');
       gst.data = data.guests.filter((g) => /^\d{4}-\d{2}-\d{2}$/.test(g.entrada) && /^\d{4}-\d{2}-\d{2}$/.test(g.salida));
       gst.back = Number(data.atras) || 7; gst.ahead = Number(data.adelante) || 14; gst.loadedAt = Date.now();
+      await bp;
       return true;
     } catch (e) {
       if (!gst.data) body.replaceChildren(mk('p', { class: 'cal-empty', text: 'No he podido cargar los huéspedes. Comprueba la conexión y vuelve a intentarlo.' }));
@@ -1093,7 +1096,7 @@
   const gstRoom = (g) => (g.edificio ? g.edificio + (g.habitacion !== '' ? ' ' + g.habitacion : '') : 'Habitación por confirmar');
 
 
-  // ---- WhatsApp templates for guests: Sergio's own texts (11 Dec). Codes, WiFi and addresses live ONLY on this phone (never in the code or the server) ----
+  // ---- WhatsApp templates for guests: Sergio's own texts (11 Dec). Codes and WiFi live on the n8n server behind the login (never in this public repo); addresses are public ----
   const TPL_KEYS = [['checkin', '🔑 Check-in'], ['ubicacion', '📍 Ubicación y parking'], ['politica', '🌿 Sin limpieza ≤4 noches'], ['dni', '🪪 DNI'],
     ['bienvenida', '👋 Bienvenida'], ['calidad', '🙂 Primera noche'], ['mercadillo', '🚗 Mercadillo'], ['salida', '🧳 Check out']];
   const BLD_PUBLIC = {   // public info only (Google listing). Codes and WiFi are typed on the phone.
@@ -1101,7 +1104,31 @@
     Classic: { direccion: 'calle Forn 4 de Cambrils', llegar: 'VESTAL SUITES CLASSIC\ncalle Forn 4, Cambrils\n699 97 05 06\nhttps://maps.app.goo.gl/ARuxxQZ9WiGL3HTV6' }
   };
   const BLD_ROOMS = { Domo: ['0', '1', '2', '3', '4', '5', '6'], Classic: ['1', '2', '3'] };   // Classic box 0 = cleaners' storage (products, linen), saved as 'Cofre servicio'
-  const bldData = (b) => Object.assign({ puerta: '', wifi_red: '', wifi_clave: '', servicio: '', cofres: {} }, BLD_PUBLIC[b] || {}, (local.get('vestal-buildings')[b] || {}));
+  // Codes/WiFi come from the server after sign-in (n8n, session checked), kept in memory only. Old phone-only copy is a fallback.
+  const srvBld = { data: null, loadedAt: 0 };
+  const nonEmpty = (o) => { const r = {}; Object.entries(o || {}).forEach(([k, v]) => { if (k === 'cofres') return; if (typeof v === 'string' && v.trim()) r[k] = v; }); return r; };
+  const bldData = (b) => {
+    const loc = local.get('vestal-buildings')[b] || {}, srv = (srvBld.data && srvBld.data[b]) || {};
+    const d = Object.assign({ direccion: '', puerta: '', wifi_red: '', wifi_clave: '', servicio: '', llegar: '' }, BLD_PUBLIC[b] || {}, nonEmpty(loc), nonEmpty(srv));
+    d.cofres = Object.assign({}, nonEmpty(loc.cofres), nonEmpty(srv.cofres));
+    return d;
+  };
+  async function loadBuildings(force) {
+    if (!CONFIG.N8N_BUILDINGS_URL || !session) return;
+    if (!force && srvBld.data && Date.now() - srvBld.loadedAt < 60000) return;
+    try {
+      const { status, data } = await api(CONFIG.N8N_BUILDINGS_URL, { token: session.session_token, body: {} });
+      if (status >= 200 && status < 300 && data && data.buildings && typeof data.buildings === 'object') { srvBld.data = data.buildings; srvBld.loadedAt = Date.now(); }
+    } catch (e) { /* offline: phone copy is used */ }
+  }
+  async function saveBuildings(all) {
+    if (!CONFIG.N8N_BUILDINGS_URL || !session) return false;
+    try {
+      const { status, data } = await api(CONFIG.N8N_BUILDINGS_URL, { token: session.session_token, body: { action: 'save', buildings: all } });
+      if (status >= 200 && status < 300 && data && data.saved) { srvBld.data = data.buildings; srvBld.loadedAt = Date.now(); return true; }
+    } catch (e) { /* fall through */ }
+    return false;
+  }
   const TPL_DEFAULT = {
     es: {
       checkin: '¡Buenas tardes {nombre}!\n\nMi nombre es Sergio Llorente de *Vestal Suites {edificio} en {direccion}*. Os escribo para informaros del procedimiento de entrada para vuestro check in del próximo {entrada}.\n\nEl acceso al alojamiento se hace mediante código de apertura de la puerta:\n\n{codigo_puerta}\n\nVuestra suite la número {suite}. La llave la encontraréis en el cofre con ese mismo número que está en el vestíbulo. El código de apertura del cofre\n\n{codigo_cofre}\n\nLa habitación estará disponible desde las 12h.\n\nLa red WIFI es:\n\n{wifi_red}\n{wifi_clave}\n\nRecordad que Vestal Suites {edificio} es un alojamiento slow holidays, sólo para adultos, en el que NO están permitidas actividades que puedan molestar a los vecinos, fiestas, así como fumar en su interior.\n\nLos check out en nuestro alojamiento se realizan a las 11h.\n\nPodéis dejar las llaves en vuestro cofre del vestíbulo, en este caso el número {suite}, junto con la tasa turística (1,75€ por persona y noche) o bien pagarla por Bizum al 699970506.\n\nEnviadme un mensaje cuando os hayáis instalado.\n\nDentro de vuestra habitación encontrareis un código QR con recomendaciones de ocio.\n\n¡Buen viaje!',
@@ -1199,7 +1226,7 @@
   function buildingsForm() {
     const box = mk('details', { class: 'cleaners bld-edit' }, mk('summary', { text: '🔐 Datos de cada edificio (códigos, WiFi, dirección)' }));
     if (demoMode) { box.append(mk('p', { class: 'cleaners__hint', text: 'Oculto en modo demo.' })); return box; }
-    box.append(mk('p', { class: 'cleaners__hint', text: 'Se guardan solo en este móvil, nunca en el servidor. Cámbialos aquí cuando cambien los códigos de temporada.' }));
+    box.append(mk('p', { class: 'cleaners__hint', text: 'Se guardan en el servidor de Vestal y solo los ve quien ha iniciado sesión en la app. Cámbialos aquí cuando cambien los códigos de temporada y aparecen en todos los móviles.' }));
     const paste = mk('textarea', { rows: '3', placeholder: 'Atajo: pega aquí tu mensaje de "CÓDIGOS BOX DOMO" / "VESTAL CLASSIC" y pulsa Rellenar', 'aria-label': 'Pegar códigos' });
     const fill = mk('button', { class: 'btn btn--small', type: 'button', text: 'Rellenar códigos' });
     box.append(paste, mk('div', { class: 'card__actions' }, fill));
@@ -1219,19 +1246,23 @@
       sec.append(mk('p', { class: 'cleaners__hint', text: 'Código del cofre de cada suite' }), grid, field(b, 'llegar', 'Ubicación y parking', 'text', d.llegar, true));
       box.append(sec);
     });
-    const save = () => {
-      const all = local.get('vestal-buildings');
-      fields.forEach((inp) => { const b = inp.dataset.b, k = inp.dataset.k, v = inp.value.trim(); const o = (all[b] = all[b] || {}); o.cofres = o.cofres || {};
+    const save = async () => {
+      const all = {};
+      fields.forEach((inp) => { const b = inp.dataset.b, k = inp.dataset.k, v = inp.value.trim(); const o = (all[b] = all[b] || { cofres: {} });
         if (k.startsWith('cofre:')) o.cofres[k.slice(6)] = v; else o[k] = v; });
-      local.set('vestal-buildings', all);
+      if (await saveBuildings(all)) { local.set('vestal-buildings', {}); return true; }
+      local.set('vestal-buildings', all); return false;   // no connection: keep a copy on this phone until it works
     };
     const saveBtn = mk('button', { class: 'btn btn--small btn--primary', type: 'button', text: 'Guardar datos' });
-    saveBtn.addEventListener('click', () => { save(); toast('Datos guardados en este móvil'); });
-    fill.addEventListener('click', () => {
+    saveBtn.addEventListener('click', async () => { saveBtn.disabled = true; const ok = await save(); saveBtn.disabled = false;
+      toast(ok ? 'Datos guardados para todos los móviles' : 'Sin conexión: guardado solo en este móvil. Vuelve a pulsar Guardar más tarde.'); });
+    fill.addEventListener('click', async () => {
       const p = parseCodes(paste.value); let n = 0;
       fields.forEach((inp) => { const v = p[inp.dataset.b]; if (!v) return; const k = inp.dataset.k;
         const nv = k.startsWith('cofre:') ? v.cofres[k.slice(6)] : v[k]; if (nv) { inp.value = nv; n++; } });
-      if (n) { save(); paste.value = ''; toast(n + ' códigos rellenados y guardados'); } else toast('No he encontrado códigos en ese texto');
+      if (!n) { toast('No he encontrado códigos en ese texto'); return; }
+      fill.disabled = true; const ok = await save(); fill.disabled = false; paste.value = '';
+      toast(n + ' códigos rellenados' + (ok ? ' y guardados para todos los móviles' : '. Sin conexión: guardados solo en este móvil'));
     });
     box.append(mk('div', { class: 'card__actions' }, saveBtn));
     return box;

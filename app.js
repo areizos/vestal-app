@@ -13,7 +13,7 @@
 
   // Build number of THIS copy of the app. Must match version.json on every deploy
   // (run: python3 tools/bump-build.py, which updates every place at once).
-  const APP_BUILD = 56;
+  const APP_BUILD = 57;
 
   /* ===================================================================
      1. SETTINGS: the only block you normally need to edit
@@ -1805,8 +1805,8 @@
     pend.forEach(({ k, jobs }) => {
       const d = [...new Set(jobs.map((b) => b.salida))].sort();
       h += '<p class="pending__c"><b>' + esc(compName(k)) + '</b>: ' + jobs.length + (jobs.length === 1 ? ' limpieza' : ' limpiezas') + '</p>'
-        + '<a class="wa-btn" href="' + esc(cleaningLink(d, k, compTel(k))) + '" target="_blank" rel="noopener" data-ids="' + esc(jobs.map((b) => b.id).join(',')) + '">📲 Avisar a ' + esc(compName(k)) + '</a>'
-        + '<button type="button" class="wa-btn wa-btn--both" data-both="' + esc(d.join(',')) + '" data-comp="' + k + '">🖼️ Texto + cuadro</button>';
+        + '<div class="pending__btns"><a class="wa-btn btn btn--small btn--primary" href="' + esc(cleaningLink(d, k, compTel(k))) + '" target="_blank" rel="noopener" data-ids="' + esc(jobs.map((b) => b.id).join(',')) + '">📲 Avisar</a>'
+        + '<button type="button" class="wa-btn wa-btn--both btn btn--small" data-both="' + esc(d.join(',')) + '" data-comp="' + k + '">🖼️ Texto + cuadro</button></div>';
     });
     return h + '</div>';
   }

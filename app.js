@@ -13,7 +13,7 @@
 
   // Build number of THIS copy of the app. Must match version.json on every deploy
   // (run: python3 tools/bump-build.py, which updates every place at once).
-  const APP_BUILD = 53;
+  const APP_BUILD = 54;
 
   /* ===================================================================
      1. SETTINGS: the only block you normally need to edit
@@ -1622,6 +1622,25 @@
   const cleaners = () => local.get('vestal-cleaners');          // { Domo: '34600…', Classic: '34…' }
   const arrivals = () => local.get('vestal-arrivals');          // { bookingId: 'HH:MM' }
   const arrivalOf = (b) => (b && arrivals()[b.id]) || '';
+  // Two cleaning companies (name, number, default building), who cleans each check-out, season and what was already sent
+  const COMPANY_IDS = ['1', '2'];
+  function companies() {
+    const c = local.get('vestal-companies');
+    if (!c['1'] && !c['2']) { const old = cleaners();   // move the old per-building numbers over once
+      c['1'] = { name: '', tel: old.Domo || '', bld: 'Domo' }; c['2'] = { name: '', tel: old.Classic && old.Classic !== old.Domo ? old.Classic : '', bld: 'Classic' }; }
+    COMPANY_IDS.forEach((k) => { c[k] = Object.assign({ name: '', tel: '', bld: '' }, c[k] || {}); });
+    return c;
+  }
+  const compName = (k) => companies()[k].name || 'Empresa ' + k;
+  const compTel = (k) => { const n = String(companies()[k].tel || '').replace(/\D/g, ''); return /^[6789]\d{8}$/.test(n) ? '34' + n : n; };   // Spanish mobile without +34
+  function companyOf(b) {
+    const a = local.get('vestal-assign')[b.id]; if (a) return a;
+    const c = companies(); return COMPANY_IDS.find((k) => c[k].bld === b.edificio) || '1';
+  }
+  const season = () => { try { return localStorage.getItem('vestal-season') === 'alta' ? 'alta' : 'baja'; } catch { return 'baja'; } };
+  const seasonDays = () => (season() === 'alta' ? 7 : 2);
+  const cleanSent = () => local.get('vestal-clean-sent');      // { bookingId: 'YYYY-MM-DD' }
+  function markCleanSent(ids) { const m = cleanSent(); ids.forEach((id) => { m[id] = todayIso(); }); local.set('vestal-clean-sent', m); }
   // Rooms with a same-day arrival first, earliest arrival first (no time = after the timed ones), then by room
   function cleanOrder(outs, ins) {
     const nextIn = (b) => ins.find((i) => i.edificio === b.edificio && i.habitacion === b.habitacion);
@@ -1630,9 +1649,9 @@
   }
 
   // WhatsApp message for the cleaning company: rooms only (no guest names)
-  function cleaningLines(iso, onlyBld) {
+  function cleaningLines(iso, comp) {
     let { ins, outs } = dayInfo(iso);
-    if (onlyBld) { ins = ins.filter((b) => b.edificio === onlyBld); outs = outs.filter((b) => b.edificio === onlyBld); }
+    if (comp) outs = outs.filter((b) => companyOf(b) === comp);
     if (!outs.length) return '';
     const { nextIn, sorted } = cleanOrder(outs, ins);
     const room = (b) => (b.edificio === 'Domo' ? 'Hab. ' + b.habitacion : (b.habitacion || b.edificio));
@@ -1644,34 +1663,36 @@
     });
     return t;
   }
-  function cleaningText(days, onlyBld) {
-    const body = days.map((d) => cleaningLines(d, onlyBld)).filter(Boolean).join('\n');
+  const jobsIn = (days, comp) => days.flatMap((d) => dayInfo(d).outs).filter((b) => !comp || companyOf(b) === comp);
+  function cleaningText(days, comp) {
+    const body = days.map((d) => cleaningLines(d, comp)).filter(Boolean).join('\n');
     return body ? '*Limpieza Vestal*\n\n' + body + '\nGracias 🙏' : '';
   }
-  function cleaningLink(days, onlyBld, phone) {
-    const text = cleaningText(days, onlyBld);
+  function cleaningLink(days, comp, phone) {
+    const text = cleaningText(days, comp);
     return text ? 'https://wa.me/' + (phone || '') + '?text=' + encodeURIComponent(text) : '';
   }
   // Text + weekly picture together through the share sheet (a wa.me link cannot carry a picture). Text is also copied, in case WhatsApp drops the caption.
-  async function shareTextAndImage(days) {
+  async function shareTextAndImage(days, comp) {
     if (demoMode) { toast(S.demoBlocked); return; }
-    const text = cleaningText(days, cal.bld || '');
+    const text = cleaningText(days, comp);
+    markCleanSent(jobsIn(days, comp).map((b) => b.id));
     try { navigator.clipboard.writeText(text).catch(() => {}); } catch { /* ignore */ }
-    const blob = await weekImage(days[0]);
+    const blob = await weekImage(days[0], comp);
     const file = new File([blob], 'limpieza-vestal-' + days[0] + '.png', { type: 'image/png' });
+    setTimeout(renderPanel, 300);
     if (navigator.canShare && navigator.canShare({ files: [file] })) {
       try { await navigator.share({ files: [file], text }); toast('Si el texto no aparece en WhatsApp, mantén pulsado y Pegar: ya está copiado.'); } catch { /* cancelled */ }
     } else { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = file.name; a.click(); toast('Imagen descargada y texto copiado'); }
   }
-  // One button, or one per building when each building has its own cleaning company
+  // One pair of buttons per cleaning company that has jobs on these days: direct WhatsApp text, and text + picture via the share sheet
   function waBtn(days, label) {
-    const c = cleaners(); const num = (b) => { const n = String(c[b] || '').replace(/\D/g, ''); return /^[6789]\d{8}$/.test(n) ? '34' + n : n; };   // Spanish mobile without +34
-    const blds = cal.bld ? [cal.bld] : ['Domo', 'Classic'];
-    const split = !cal.bld && (num('Domo') || num('Classic')) && num('Domo') !== num('Classic');   // different (or only one) company number: one button per building
-    const groups = split ? blds.map((b) => ({ bld: b, phone: num(b), label: label + ' · ' + b }))
-      : [{ bld: cal.bld || '', phone: cal.bld ? num(cal.bld) : num('Domo'), label }];
-    const links = groups.map((g) => { const u = cleaningLink(days, g.bld, g.phone); return u ? '<a class="wa-btn" href="' + esc(u) + '" target="_blank" rel="noopener">' + g.label + '</a>' : ''; }).join('');
-    return links ? links + '<button type="button" class="wa-btn wa-btn--both" data-both="' + esc(days.join(',')) + '">🖼️ Texto + cuadro de la semana</button>' : '';
+    return COMPANY_IDS.map((k) => {
+      const jobs = jobsIn(days, k); if (!jobs.length) return '';
+      const u = cleaningLink(days, k, compTel(k)); const ids = esc(jobs.map((b) => b.id).join(','));
+      return '<a class="wa-btn" href="' + esc(u) + '" target="_blank" rel="noopener" data-ids="' + ids + '">' + label + ' · ' + esc(compName(k)) + '</a>'
+        + '<button type="button" class="wa-btn wa-btn--both" data-both="' + esc(days.join(',')) + '" data-comp="' + k + '">🖼️ Texto + cuadro · ' + esc(compName(k)) + '</button>';
+    }).join('');
   }
   // Weekly picture for the cleaning company: rooms x 7 days, green = check-in, red = check-out, grey = occupied
   const mondayOf = (iso) => { const d = dateOf(iso); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return isoOf(d); };
@@ -1680,7 +1701,7 @@
     (cal.data || []).forEach((b) => { if (b.edificio === bld && !base.includes(String(b.habitacion))) base.push(String(b.habitacion)); });
     return base;
   }
-  async function weekImage(start) {
+  async function weekImage(start, comp) {
     const days = [0, 1, 2, 3, 4, 5, 6].map((i) => addDays(start, i));
     const blds = cal.bld ? [cal.bld] : ['Domo', 'Classic'];
     const rows = []; blds.forEach((bl) => { rows.push({ head: bl }); roomsFor(bl).forEach((r) => rows.push({ bld: bl, room: r })); });
@@ -1690,7 +1711,7 @@
     const g = cv.getContext('2d'); g.scale(S2, S2);
     g.fillStyle = '#ffffff'; g.fillRect(0, 0, W, H);
     g.fillStyle = '#1B1C1C'; g.font = '700 26px -apple-system, Segoe UI, Roboto, sans-serif';
-    g.fillText('Limpieza Vestal', 20, 42);
+    g.fillText('Limpieza Vestal' + (comp ? ' · ' + compName(comp) : ''), 20, 42);
     g.font = '500 18px -apple-system, Segoe UI, Roboto, sans-serif'; g.fillStyle = '#5C6767';
     g.fillText(fmt(days[0], { day: 'numeric', month: 'short' }) + ' – ' + fmt(days[6], { day: 'numeric', month: 'short', year: 'numeric' }), 20, 70);
     const dn = ['L', 'M', 'X', 'J', 'V', 'S', 'D'];
@@ -1704,7 +1725,8 @@
       g.fillText((r.bld === 'Domo' ? 'Suite ' : 'Hab. ') + r.room, 20, y + 29); g.textAlign = 'center';
       days.forEach((d, i) => {
         const x = labelW + i * colW, bk = list.filter((b) => b.edificio === r.bld && String(b.habitacion) === r.room);
-        const inn = bk.find((b) => b.entrada === d), out = bk.find((b) => b.salida === d), stay = bk.some((b) => b.entrada < d && b.salida > d);
+        const inn = bk.find((b) => b.entrada === d), out0 = bk.find((b) => b.salida === d), stay = bk.some((b) => b.entrada < d && b.salida > d);
+        const out = out0 && (!comp || companyOf(out0) === comp) ? out0 : null;   // the other company's jobs stay grey
         const cx = x + 3, cy = y + 4, cw = colW - 6, ch = rowH - 8;
         g.fillStyle = '#F1F3F3'; g.fillRect(cx, cy, cw, ch);
         if (stay) { g.fillStyle = '#DDE3E3'; g.fillRect(cx, cy, cw, ch); }
@@ -1730,11 +1752,32 @@
   }
 
   function cleanersForm() {
-    const c = cleaners();
-    return '<details class="cleaners"><summary>⚙️ Números de las empresas de limpieza</summary>'
-      + '<p class="cleaners__hint">Se guardan solo en este móvil. Con número, el botón verde abre directamente ese chat; sin número, WhatsApp te deja elegir.</p>'
-      + ['Domo', 'Classic'].map((b) => '<label class="cleaners__row"><span>' + b + '</span><input type="tel" inputmode="tel" placeholder="+34 600 000 000" data-cleaner="' + b + '" value="' + esc(c[b] || '') + '"></label>').join('')
+    const c = companies();
+    return '<details class="cleaners"><summary>⚙️ Empresas de limpieza</summary>'
+      + '<p class="cleaners__hint">Se guardan solo en este móvil. "Por defecto" decide quién limpia cada edificio; en cada salida puedes cambiarlo tocando la empresa.</p>'
+      + COMPANY_IDS.map((k) => '<fieldset class="bld-edit__b"><legend>Empresa ' + k + '</legend>'
+        + '<label class="cleaners__row"><span>Nombre</span><input type="text" data-comp="' + k + '" data-f="name" placeholder="Empresa ' + k + '" value="' + esc(c[k].name) + '"></label>'
+        + '<label class="cleaners__row"><span>WhatsApp</span><input type="tel" inputmode="tel" data-comp="' + k + '" data-f="tel" placeholder="+34 600 000 000" value="' + esc(c[k].tel) + '"></label>'
+        + '<label class="cleaners__row"><span>Por defecto</span><select data-comp="' + k + '" data-f="bld">' + [['', '—'], ['Domo', 'Domo'], ['Classic', 'Classic']].map(([v, t]) => '<option value="' + v + '"' + (c[k].bld === v ? ' selected' : '') + '>' + t + '</option>').join('') + '</select></label></fieldset>').join('')
       + '</details>';
+  }
+  // Season switch + what still has to be sent to each company within the season's notice window
+  function cleaningHead() {
+    const s0 = season(), n = seasonDays(), t = todayIso(), days = []; for (let i = 0; i <= n; i++) days.push(addDays(t, i));
+    let h = '<div class="season" role="group" aria-label="Temporada"><span>Temporada</span>'
+      + '<button type="button" data-season="baja" aria-pressed="' + (s0 === 'baja') + '">Baja · 48 h</button>'
+      + '<button type="button" data-season="alta" aria-pressed="' + (s0 === 'alta') + '">Alta · 1 semana</button></div>';
+    const sent = cleanSent();
+    const pend = COMPANY_IDS.map((k) => ({ k, jobs: jobsIn(days, k).filter((b) => !sent[b.id]) })).filter((x) => x.jobs.length);
+    if (!pend.length) return h + '<p class="pending pending--ok">✅ Todo avisado hasta el ' + esc(fmt(days[n], { weekday: 'short', day: 'numeric', month: 'short' })) + '.</p>';
+    h += '<div class="pending"><p class="pending__h">⏰ Pendiente de avisar (' + (n === 2 ? 'próximas 48 h' : 'próxima semana') + ')</p>';
+    pend.forEach(({ k, jobs }) => {
+      const d = [...new Set(jobs.map((b) => b.salida))].sort();
+      h += '<p class="pending__c"><b>' + esc(compName(k)) + '</b>: ' + jobs.length + (jobs.length === 1 ? ' limpieza' : ' limpiezas') + '</p>'
+        + '<a class="wa-btn" href="' + esc(cleaningLink(d, k, compTel(k))) + '" target="_blank" rel="noopener" data-ids="' + esc(jobs.map((b) => b.id).join(',')) + '">📲 Avisar a ' + esc(compName(k)) + '</a>'
+        + '<button type="button" class="wa-btn wa-btn--both" data-both="' + esc(d.join(',')) + '" data-comp="' + k + '">🖼️ Texto + cuadro</button>';
+    });
+    return h + '</div>';
   }
 
   function dayCardCleaning(iso) {
@@ -1742,12 +1785,13 @@
     const isToday = iso === todayIso();
     let h = '<div class="cal-day' + (isToday ? ' cal-day--today' : '') + '"><div class="cal-day__h"><span>' + esc(fmt(iso, { weekday: 'long', day: 'numeric', month: 'short' })) + (isToday ? ' · hoy' : '') + '</span><small>' + outs.length + ' por limpiar</small></div>';
     if (!outs.length) return h + '<p class="cal-empty">Nada que limpiar.</p></div>';
-    h += waBtn([iso], '📲 Enviar este día por WhatsApp');
+    h += waBtn([iso], '📲 Este día');
     const { nextIn, sorted } = cleanOrder(outs, ins);
     ['Domo', 'Classic'].forEach((bld) => {
       const g = sorted.filter((b) => b.edificio === bld);
       if (!g.length) return;
-      h += '<div class="cal-group">' + bld + '</div>' + g.map((b) => { const n = nextIn(b); return rowHtml(b, 'out', n ? '<span class="tag">Entra hoy</span>' : '') + (n ? '<label class="arr">🕒 Llega <input type="time" class="arr-time" data-booking="' + esc(n.id) + '" value="' + esc(arrivalOf(n)) + '" aria-label="Hora de llegada"> <small>' + esc(n.pers ? n.pers + ' pers' : '') + '</small></label>' : ''); }).join('');
+      h += '<div class="cal-group">' + bld + '</div>' + g.map((b) => { const n = nextIn(b); const sentOn = cleanSent()[b.id]; return rowHtml(b, 'out', n ? '<span class="tag">Entra hoy</span>' : '')
+        + '<div class="job"><button type="button" class="job__comp" data-assign="' + esc(b.id) + '" aria-label="Cambiar empresa de limpieza">🧹 ' + esc(compName(companyOf(b))) + ' ⇄</button>' + (sentOn ? '<span class="job__sent">✓ avisado</span>' : '<span class="job__todo">sin avisar</span>') + '</div>' + (n ? '<label class="arr">🕒 Llega <input type="time" class="arr-time" data-booking="' + esc(n.id) + '" value="' + esc(arrivalOf(n)) + '" aria-label="Hora de llegada"> <small>' + esc(n.pers ? n.pers + ' pers' : '') + '</small></label>' : ''); }).join('');
     });
     return h + '</div>';
   }
@@ -1785,18 +1829,17 @@
     $('todayBtn').textContent = label;
     if (!cal.data) return;
     const card = cal.mode === 'clean' ? dayCardCleaning : (iso) => dayCardCalendar(iso, cal.range !== 'day');
-    let h = '';
-    if (cal.range === 'day') h = card(cal.cursor);
+    let h = cal.mode === 'clean' ? cleaningHead() : '';
+    if (cal.range === 'day') h += card(cal.cursor);
     else if (cal.range === 'week') {
       if (cal.mode === 'clean') {
         const mon = mondayOf(todayIso()); let sent = ''; try { sent = localStorage.getItem('vestal-week-sent') || ''; } catch { /* ignore */ }
         if (new Date().getDay() === 1 && sent !== mon) h += '<p class="week-reminder">📅 Es lunes: envía el cuadro de la semana a la limpieza.</p>';
-        h += '<button type="button" class="wa-btn wa-btn--img" data-weekimg="' + esc(cal.cursor) + '">🖼️ Enviar cuadro de la semana</button>';
-        h += waBtn([0, 1, 2, 3, 4, 5, 6].map((i) => addDays(cal.cursor, i)), '📲 Enviar la semana como texto');
+        h += waBtn([0, 1, 2, 3, 4, 5, 6].map((i) => addDays(cal.cursor, i)), '📲 Semana');
       }
       for (let i = 0; i < 7; i++) h += card(addDays(cal.cursor, i));
     }
-    else h = renderMonth();
+    else h += renderMonth();
     if (cal.mode === 'clean' && cal.range !== 'month') h += cleanersForm();
     $('panelBody').innerHTML = h;
   }
@@ -1842,10 +1885,13 @@
     $('todayBtn').addEventListener('click', () => { cal.cursor = startOfRange(todayIso()); renderPanel(); });
     $('panelBody').addEventListener('change', (e) => {
       const t = e.target;
-      if (t.matches('[data-cleaner]')) { const c = cleaners(); c[t.dataset.cleaner] = t.value.trim(); local.set('vestal-cleaners', c); toast('Número guardado en este móvil'); renderPanel(); const d = document.querySelector('.cleaners'); if (d) d.open = true; }
+      if (t.matches('[data-comp][data-f]')) { const c = companies(); c[t.dataset.comp][t.dataset.f] = t.value.trim(); local.set('vestal-companies', c); toast('Guardado en este móvil'); renderPanel(); const d = document.querySelector('.cleaners'); if (d) d.open = true; }
       else if (t.matches('.arr-time')) { const a = arrivals(); if (t.value) a[t.dataset.booking] = t.value; else delete a[t.dataset.booking]; local.set('vestal-arrivals', a); renderPanel(); }
     });
-    $('panelBody').addEventListener('click', (e) => { const wi = e.target.closest('[data-weekimg]'); if (wi) { e.preventDefault(); shareWeekImage(wi.dataset.weekimg); } const bo = e.target.closest('[data-both]'); if (bo) { e.preventDefault(); shareTextAndImage(bo.dataset.both.split(',')); } });
+    $('panelBody').addEventListener('click', (e) => { const wi = e.target.closest('[data-weekimg]'); if (wi) { e.preventDefault(); shareWeekImage(wi.dataset.weekimg); } const bo = e.target.closest('[data-both]'); if (bo) { e.preventDefault(); shareTextAndImage(bo.dataset.both.split(','), bo.dataset.comp); }
+      const se = e.target.closest('[data-season]'); if (se) { try { localStorage.setItem('vestal-season', se.dataset.season); } catch { /* ignore */ } renderPanel(); }
+      const as = e.target.closest('[data-assign]'); if (as) { const a = local.get('vestal-assign'), b = (cal.data || []).find((x) => x.id === as.dataset.assign); if (b) { a[b.id] = companyOf(b) === '1' ? '2' : '1'; local.set('vestal-assign', a); const m = cleanSent(); delete m[b.id]; local.set('vestal-clean-sent', m); renderPanel(); } }
+      const wl = e.target.closest('a.wa-btn[data-ids]'); if (wl && !demoMode) { markCleanSent(wl.dataset.ids.split(',')); setTimeout(renderPanel, 300); } });
     $('panelBody').addEventListener('click', (e) => { const w = e.target.closest('a.wa-btn'); if (w && demoMode) { e.preventDefault(); toast(S.demoBlocked); } }, true);
     $('panelBody').addEventListener('click', (e) => { const c = e.target.closest('[data-day]'); if (!c) return; cal.range = 'day'; cal.cursor = c.dataset.day; renderPanel(); });
     // Refresh when the app comes back to the front with a panel open

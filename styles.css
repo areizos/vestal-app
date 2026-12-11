@@ -564,3 +564,15 @@ button.wa-btn { width: 100%; border: 0; cursor: pointer; }
 .bld-edit__multi span { width: auto; }
 .wa-tpls .btn { margin: .2rem .2rem 0 0; }
 button.wa-btn--both, .cal-day button.wa-btn--both { background: transparent; color: #006565; border: 1px solid #006565; padding: .4rem .8rem; font-size: .82rem; }
+.season { display: flex; align-items: center; gap: .4rem; margin: .2rem 0 .6rem; font-size: .85rem; }
+.season span { color: var(--text-muted); margin-right: .2rem; }
+.season button { flex: 1; padding: .45rem .5rem; border-radius: 999px; border: 1px solid var(--border); background: var(--surface); font: 600 .85rem var(--font-ui); color: var(--text); }
+.season button[aria-pressed="true"] { background: #006565; border-color: #006565; color: #fff; }
+.pending { border: 1px solid #CC5500; background: #FFF6EF; border-radius: 12px; padding: .5rem .8rem .7rem; margin: 0 0 .8rem; }
+.pending--ok { border-color: var(--border); background: var(--surface); color: var(--text-muted); font-size: .88rem; }
+.pending__h { font-weight: 700; margin: .1rem 0 .3rem; }
+.pending__c { margin: .5rem 0 .1rem; }
+.job { display: flex; align-items: center; gap: .5rem; margin: -.2rem 0 .5rem 0; flex-wrap: wrap; font-size: .8rem; }
+.job__comp { border: 1px solid var(--border); background: var(--surface); border-radius: 999px; padding: .3rem .7rem; font: 600 .8rem var(--font-ui); color: var(--text); min-height: 32px; }
+.job__sent { color: #128C4A; font-weight: 600; }
+.job__todo { color: #CC5500; }

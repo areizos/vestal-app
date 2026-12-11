@@ -555,3 +555,11 @@ button.wa-btn { width: 100%; border: 0; cursor: pointer; }
 .tpl-edit__sel { display: flex; gap: .5rem; margin: .4rem 0; }
 .tpl-edit select, .tpl-edit textarea { font: .95rem var(--font-ui); padding: .45rem; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); }
 .tpl-edit textarea { width: 100%; box-sizing: border-box; margin-bottom: .4rem; }
+.bld-edit__b { border: 1px solid var(--border); border-radius: 10px; padding: .4rem .7rem .6rem; margin: .7rem 0; }
+.bld-edit__b legend { font-weight: 700; padding: 0 .3rem; }
+.bld-edit textarea { width: 100%; box-sizing: border-box; font: .95rem var(--font-ui); padding: .45rem; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); }
+.bld-edit__grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0 .6rem; }
+.bld-edit__grid .cleaners__row span { width: 3.6rem; }
+.bld-edit__multi { flex-direction: column; align-items: stretch; }
+.bld-edit__multi span { width: auto; }
+.wa-tpls .btn { margin: .2rem .2rem 0 0; }

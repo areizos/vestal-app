@@ -543,3 +543,15 @@ body.demo .topbar { flex-wrap: wrap; }
 button.wa-btn { width: 100%; border: 0; cursor: pointer; }
 .wa-btn--img { background: #006565; }
 .week-reminder { margin: .4rem 0; padding: .6rem .8rem; border-radius: 10px; background: #FFF4E5; color: #8A4B00; font-weight: 600; font-size: .88rem; }
+
+/* Guest WhatsApp templates */
+.wa-tpls { display: flex; flex-wrap: wrap; gap: .4rem; margin: .8rem 0 .2rem; }
+.wa-tpls__h { flex: 1 0 100%; margin: 0; font-size: .8rem; color: var(--text-muted); font-weight: 600; }
+.wa-tpls .btn { border-color: #25D366; color: #128C4A; }
+.wa-tpls .btn.is-sent { opacity: .6; }
+.due-row { display: flex; align-items: center; gap: .6rem; width: 100%; padding: .6rem .7rem; margin: .3rem 0; border: 1px solid #25D366; border-radius: 10px; background: #F0FBF4; font: 600 .88rem var(--font-ui); color: var(--text); cursor: pointer; text-align: left; }
+.due-row__who { flex: 1; font-weight: 400; color: var(--text-muted); }
+.due-row__go { color: #128C4A; }
+.tpl-edit__sel { display: flex; gap: .5rem; margin: .4rem 0; }
+.tpl-edit select, .tpl-edit textarea { font: .95rem var(--font-ui); padding: .45rem; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); }
+.tpl-edit textarea { width: 100%; box-sizing: border-box; margin-bottom: .4rem; }

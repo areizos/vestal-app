@@ -13,7 +13,7 @@
 
   // Build number of THIS copy of the app. Must match version.json on every deploy
   // (run: python3 tools/bump-build.py, which updates every place at once).
-  const APP_BUILD = 52;
+  const APP_BUILD = 53;
 
   /* ===================================================================
      1. SETTINGS: the only block you normally need to edit
@@ -1644,11 +1644,24 @@
     });
     return t;
   }
-  function cleaningLink(days, onlyBld, phone) {
+  function cleaningText(days, onlyBld) {
     const body = days.map((d) => cleaningLines(d, onlyBld)).filter(Boolean).join('\n');
-    if (!body) return '';
-    const text = '*Limpieza Vestal*\n\n' + body + '\nGracias 🙏';
-    return 'https://wa.me/' + (phone || '') + '?text=' + encodeURIComponent(text);
+    return body ? '*Limpieza Vestal*\n\n' + body + '\nGracias 🙏' : '';
+  }
+  function cleaningLink(days, onlyBld, phone) {
+    const text = cleaningText(days, onlyBld);
+    return text ? 'https://wa.me/' + (phone || '') + '?text=' + encodeURIComponent(text) : '';
+  }
+  // Text + weekly picture together through the share sheet (a wa.me link cannot carry a picture). Text is also copied, in case WhatsApp drops the caption.
+  async function shareTextAndImage(days) {
+    if (demoMode) { toast(S.demoBlocked); return; }
+    const text = cleaningText(days, cal.bld || '');
+    try { navigator.clipboard.writeText(text).catch(() => {}); } catch { /* ignore */ }
+    const blob = await weekImage(days[0]);
+    const file = new File([blob], 'limpieza-vestal-' + days[0] + '.png', { type: 'image/png' });
+    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+      try { await navigator.share({ files: [file], text }); toast('Si el texto no aparece en WhatsApp, mantén pulsado y Pegar: ya está copiado.'); } catch { /* cancelled */ }
+    } else { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = file.name; a.click(); toast('Imagen descargada y texto copiado'); }
   }
   // One button, or one per building when each building has its own cleaning company
   function waBtn(days, label) {
@@ -1657,7 +1670,8 @@
     const split = !cal.bld && (num('Domo') || num('Classic')) && num('Domo') !== num('Classic');   // different (or only one) company number: one button per building
     const groups = split ? blds.map((b) => ({ bld: b, phone: num(b), label: label + ' · ' + b }))
       : [{ bld: cal.bld || '', phone: cal.bld ? num(cal.bld) : num('Domo'), label }];
-    return groups.map((g) => { const u = cleaningLink(days, g.bld, g.phone); return u ? '<a class="wa-btn" href="' + esc(u) + '" target="_blank" rel="noopener">' + g.label + '</a>' : ''; }).join('');
+    const links = groups.map((g) => { const u = cleaningLink(days, g.bld, g.phone); return u ? '<a class="wa-btn" href="' + esc(u) + '" target="_blank" rel="noopener">' + g.label + '</a>' : ''; }).join('');
+    return links ? links + '<button type="button" class="wa-btn wa-btn--both" data-both="' + esc(days.join(',')) + '">🖼️ Texto + cuadro de la semana</button>' : '';
   }
   // Weekly picture for the cleaning company: rooms x 7 days, green = check-in, red = check-out, grey = occupied
   const mondayOf = (iso) => { const d = dateOf(iso); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return isoOf(d); };
@@ -1831,7 +1845,7 @@
       if (t.matches('[data-cleaner]')) { const c = cleaners(); c[t.dataset.cleaner] = t.value.trim(); local.set('vestal-cleaners', c); toast('Número guardado en este móvil'); renderPanel(); const d = document.querySelector('.cleaners'); if (d) d.open = true; }
       else if (t.matches('.arr-time')) { const a = arrivals(); if (t.value) a[t.dataset.booking] = t.value; else delete a[t.dataset.booking]; local.set('vestal-arrivals', a); renderPanel(); }
     });
-    $('panelBody').addEventListener('click', (e) => { const wi = e.target.closest('[data-weekimg]'); if (wi) { e.preventDefault(); shareWeekImage(wi.dataset.weekimg); } });
+    $('panelBody').addEventListener('click', (e) => { const wi = e.target.closest('[data-weekimg]'); if (wi) { e.preventDefault(); shareWeekImage(wi.dataset.weekimg); } const bo = e.target.closest('[data-both]'); if (bo) { e.preventDefault(); shareTextAndImage(bo.dataset.both.split(',')); } });
     $('panelBody').addEventListener('click', (e) => { const w = e.target.closest('a.wa-btn'); if (w && demoMode) { e.preventDefault(); toast(S.demoBlocked); } }, true);
     $('panelBody').addEventListener('click', (e) => { const c = e.target.closest('[data-day]'); if (!c) return; cal.range = 'day'; cal.cursor = c.dataset.day; renderPanel(); });
     // Refresh when the app comes back to the front with a panel open

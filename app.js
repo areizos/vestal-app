@@ -13,7 +13,7 @@
 
   // Build number of THIS copy of the app. Must match version.json on every deploy
   // (run: python3 tools/bump-build.py, which updates every place at once).
-  const APP_BUILD = 49;
+  const APP_BUILD = 50;
 
   /* ===================================================================
      1. SETTINGS: the only block you normally need to edit
@@ -1486,6 +1486,62 @@
       : [{ bld: cal.bld || '', phone: cal.bld ? num(cal.bld) : num('Domo'), label }];
     return groups.map((g) => { const u = cleaningLink(days, g.bld, g.phone); return u ? '<a class="wa-btn" href="' + esc(u) + '" target="_blank" rel="noopener">' + g.label + '</a>' : ''; }).join('');
   }
+  // Weekly picture for the cleaning company: rooms x 7 days, green = check-in, red = check-out, grey = occupied
+  const mondayOf = (iso) => { const d = dateOf(iso); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return isoOf(d); };
+  function roomsFor(bld) {
+    const base = bld === 'Domo' ? ['0', '1', '2', '3', '4', '5', '6'] : ['1', '2', '3'];
+    (cal.data || []).forEach((b) => { if (b.edificio === bld && !base.includes(String(b.habitacion))) base.push(String(b.habitacion)); });
+    return base;
+  }
+  async function weekImage(start) {
+    const days = [0, 1, 2, 3, 4, 5, 6].map((i) => addDays(start, i));
+    const blds = cal.bld ? [cal.bld] : ['Domo', 'Classic'];
+    const rows = []; blds.forEach((bl) => { rows.push({ head: bl }); roomsFor(bl).forEach((r) => rows.push({ bld: bl, room: r })); });
+    const S2 = 2, W = 760, labelW = 120, colW = (W - labelW - 20) / 7, rowH = 46, top = 130;
+    const H = top + rows.length * rowH + 70;
+    const cv = document.createElement('canvas'); cv.width = W * S2; cv.height = H * S2;
+    const g = cv.getContext('2d'); g.scale(S2, S2);
+    g.fillStyle = '#ffffff'; g.fillRect(0, 0, W, H);
+    g.fillStyle = '#1B1C1C'; g.font = '700 26px -apple-system, Segoe UI, Roboto, sans-serif';
+    g.fillText('Limpieza Vestal', 20, 42);
+    g.font = '500 18px -apple-system, Segoe UI, Roboto, sans-serif'; g.fillStyle = '#5C6767';
+    g.fillText(fmt(days[0], { day: 'numeric', month: 'short' }) + ' – ' + fmt(days[6], { day: 'numeric', month: 'short', year: 'numeric' }), 20, 70);
+    const dn = ['L', 'M', 'X', 'J', 'V', 'S', 'D'];
+    g.textAlign = 'center';
+    days.forEach((d, i) => { const x = labelW + i * colW + colW / 2; g.fillStyle = '#1B1C1C'; g.font = '700 15px -apple-system, sans-serif'; g.fillText(dn[(dateOf(d).getDay() + 6) % 7], x, top - 22); g.font = '500 14px -apple-system, sans-serif'; g.fillStyle = '#5C6767'; g.fillText(String(dateOf(d).getDate()), x, top - 5); });
+    const list = cal.data || [];
+    rows.forEach((r, ri) => {
+      const y = top + ri * rowH;
+      if (r.head) { g.textAlign = 'left'; g.fillStyle = '#006565'; g.font = '800 16px -apple-system, sans-serif'; g.fillText(r.head.toUpperCase(), 20, y + 30); g.textAlign = 'center'; return; }
+      g.textAlign = 'left'; g.fillStyle = '#1B1C1C'; g.font = '600 16px -apple-system, sans-serif';
+      g.fillText((r.bld === 'Domo' ? 'Suite ' : 'Hab. ') + r.room, 20, y + 29); g.textAlign = 'center';
+      days.forEach((d, i) => {
+        const x = labelW + i * colW, bk = list.filter((b) => b.edificio === r.bld && String(b.habitacion) === r.room);
+        const inn = bk.find((b) => b.entrada === d), out = bk.find((b) => b.salida === d), stay = bk.some((b) => b.entrada < d && b.salida > d);
+        const cx = x + 3, cy = y + 4, cw = colW - 6, ch = rowH - 8;
+        g.fillStyle = '#F1F3F3'; g.fillRect(cx, cy, cw, ch);
+        if (stay) { g.fillStyle = '#DDE3E3'; g.fillRect(cx, cy, cw, ch); }
+        if (out && inn) { g.fillStyle = '#E5484D'; g.fillRect(cx, cy, cw / 2, ch); g.fillStyle = '#2FA84F'; g.fillRect(cx + cw / 2, cy, cw / 2, ch); }
+        else if (out) { g.fillStyle = '#E5484D'; g.fillRect(cx, cy, cw, ch); }
+        else if (inn) { g.fillStyle = '#2FA84F'; g.fillRect(cx, cy, cw, ch); }
+        if (out || inn) { g.fillStyle = '#fff'; g.font = '700 12px -apple-system, sans-serif'; const at = inn ? arrivalOf(inn) : ''; g.fillText(out && inn ? 'OUT·IN' : out ? 'OUT' : 'IN', x + colW / 2, y + (at ? 22 : 28)); if (at) { g.font = '600 11px -apple-system, sans-serif'; g.fillText(at, x + colW / 2, y + 36); } }
+      });
+    });
+    const ly = top + rows.length * rowH + 30; g.textAlign = 'left'; g.font = '500 14px -apple-system, sans-serif';
+    [['#2FA84F', 'Entrada'], ['#E5484D', 'Salida (limpiar)'], ['#DDE3E3', 'Ocupada']].forEach(([c, t], i) => { const x = 20 + i * 200; g.fillStyle = c; g.fillRect(x, ly - 13, 18, 18); g.fillStyle = '#1B1C1C'; g.fillText(t, x + 26, ly + 1); });
+    return new Promise((res) => cv.toBlob(res, 'image/png'));
+  }
+  async function shareWeekImage(start) {
+    if (demoMode) { toast(S.demoBlocked); return; }
+    const blob = await weekImage(start);
+    const file = new File([blob], 'limpieza-vestal-' + start + '.png', { type: 'image/png' });
+    try { localStorage.setItem('vestal-week-sent', mondayOf(start)); } catch { /* ignore */ }
+    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+      try { await navigator.share({ files: [file], title: 'Limpieza Vestal' }); } catch { /* cancelled */ }
+    } else { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = file.name; a.click(); }
+    renderPanel();
+  }
+
   function cleanersForm() {
     const c = cleaners();
     return '<details class="cleaners"><summary>⚙️ Números de las empresas de limpieza</summary>'
@@ -1545,7 +1601,12 @@
     let h = '';
     if (cal.range === 'day') h = card(cal.cursor);
     else if (cal.range === 'week') {
-      if (cal.mode === 'clean') h += waBtn([0, 1, 2, 3, 4, 5, 6].map((i) => addDays(cal.cursor, i)), '📲 Enviar la semana por WhatsApp');
+      if (cal.mode === 'clean') {
+        const mon = mondayOf(todayIso()); let sent = ''; try { sent = localStorage.getItem('vestal-week-sent') || ''; } catch { /* ignore */ }
+        if (new Date().getDay() === 1 && sent !== mon) h += '<p class="week-reminder">📅 Es lunes: envía el cuadro de la semana a la limpieza.</p>';
+        h += '<button type="button" class="wa-btn wa-btn--img" data-weekimg="' + esc(cal.cursor) + '">🖼️ Enviar cuadro de la semana</button>';
+        h += waBtn([0, 1, 2, 3, 4, 5, 6].map((i) => addDays(cal.cursor, i)), '📲 Enviar la semana como texto');
+      }
       for (let i = 0; i < 7; i++) h += card(addDays(cal.cursor, i));
     }
     else h = renderMonth();
@@ -1597,7 +1658,8 @@
       if (t.matches('[data-cleaner]')) { const c = cleaners(); c[t.dataset.cleaner] = t.value.trim(); local.set('vestal-cleaners', c); toast('Número guardado en este móvil'); renderPanel(); const d = document.querySelector('.cleaners'); if (d) d.open = true; }
       else if (t.matches('.arr-time')) { const a = arrivals(); if (t.value) a[t.dataset.booking] = t.value; else delete a[t.dataset.booking]; local.set('vestal-arrivals', a); renderPanel(); }
     });
-    $('panelBody').addEventListener('click', (e) => { const w = e.target.closest('.wa-btn'); if (w && demoMode) { e.preventDefault(); toast(S.demoBlocked); } }, true);
+    $('panelBody').addEventListener('click', (e) => { const wi = e.target.closest('[data-weekimg]'); if (wi) { e.preventDefault(); shareWeekImage(wi.dataset.weekimg); } });
+    $('panelBody').addEventListener('click', (e) => { const w = e.target.closest('a.wa-btn'); if (w && demoMode) { e.preventDefault(); toast(S.demoBlocked); } }, true);
     $('panelBody').addEventListener('click', (e) => { const c = e.target.closest('[data-day]'); if (!c) return; cal.range = 'day'; cal.cursor = c.dataset.day; renderPanel(); });
     // Refresh when the app comes back to the front with a panel open
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && cal.mode) loadBookings(true).then((ok) => { if (ok) renderPanel(); }); });

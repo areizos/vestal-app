@@ -1098,7 +1098,7 @@
     ['bienvenida', '👋 Bienvenida'], ['calidad', '🙂 Primera noche'], ['mercadillo', '🚗 Mercadillo'], ['salida', '🧳 Check out']];
   const BLD_PUBLIC = {   // public info only (Google listing). Codes and WiFi are typed on the phone.
     Domo: { direccion: 'calle Castlà 10 de Cambrils', llegar: 'VESTAL SUITES DOMO\nCarrer Castlà, 10, 43850 Cambrils, Tarragona\n699 97 05 06\nhttps://g.co/kgs/UWJJNx7\n\nEste es el parking de zona blanca al lado de casa\nEscola Municipal de Música de Cambrils\nPasseig d\'Albert, 2B, 43850 Cambrils, Tarragona\nhttps://goo.gl/maps/aLDN5hVMYbQWu7pq5\n\nEl parking del otro lado de la riera. Por si no encontráis aparcamiento por la noche. Atravesando el puente de peatones estáis al lado de casa.\nParking Gratis\nPassatge Núm. 08, 13, 43850 Cambrils, Tarragona\nhttps://goo.gl/maps/pGK8LUqvjbutLoxF7' },
-    Classic: { direccion: 'calle Forn 4 de Cambrils', llegar: 'VESTAL SUITES CLASSIC\nCarrer del Forn, 4, 43850 Cambrils, Tarragona\n699 97 05 06\nhttps://maps.app.goo.gl/ARuxxQZ9WiGL3HTV6' }
+    Classic: { direccion: 'calle Forn 4 de Cambrils', llegar: 'VESTAL SUITES CLASSIC\ncalle Forn 4, Cambrils\n699 97 05 06\nhttps://maps.app.goo.gl/ARuxxQZ9WiGL3HTV6' }
   };
   const BLD_ROOMS = { Domo: ['0', '1', '2', '3', '4', '5', '6'], Classic: ['0', '1', '2', '3'] };
   const bldData = (b) => Object.assign({ puerta: '', wifi_red: '', wifi_clave: '', servicio: '', cofres: {} }, BLD_PUBLIC[b] || {}, (local.get('vestal-buildings')[b] || {}));

@@ -13,7 +13,7 @@
 
   // Build number of THIS copy of the app. Must match version.json on every deploy
   // (run: python3 tools/bump-build.py, which updates every place at once).
-  const APP_BUILD = 54;
+  const APP_BUILD = 55;
 
   /* ===================================================================
      1. SETTINGS: the only block you normally need to edit
@@ -1100,7 +1100,7 @@
     Domo: { direccion: 'calle Castlà 10 de Cambrils', llegar: 'VESTAL SUITES DOMO\nCarrer Castlà, 10, 43850 Cambrils, Tarragona\n699 97 05 06\nhttps://g.co/kgs/UWJJNx7\n\nEste es el parking de zona blanca al lado de casa\nEscola Municipal de Música de Cambrils\nPasseig d\'Albert, 2B, 43850 Cambrils, Tarragona\nhttps://goo.gl/maps/aLDN5hVMYbQWu7pq5\n\nEl parking del otro lado de la riera. Por si no encontráis aparcamiento por la noche. Atravesando el puente de peatones estáis al lado de casa.\nParking Gratis\nPassatge Núm. 08, 13, 43850 Cambrils, Tarragona\nhttps://goo.gl/maps/pGK8LUqvjbutLoxF7' },
     Classic: { direccion: 'calle Forn 4 de Cambrils', llegar: 'VESTAL SUITES CLASSIC\ncalle Forn 4, Cambrils\n699 97 05 06\nhttps://maps.app.goo.gl/ARuxxQZ9WiGL3HTV6' }
   };
-  const BLD_ROOMS = { Domo: ['0', '1', '2', '3', '4', '5', '6'], Classic: ['0', '1', '2', '3'] };
+  const BLD_ROOMS = { Domo: ['0', '1', '2', '3', '4', '5', '6'], Classic: ['1', '2', '3'] };   // Classic box 0 = cleaners' storage (products, linen), saved as 'Cofre servicio'
   const bldData = (b) => Object.assign({ puerta: '', wifi_red: '', wifi_clave: '', servicio: '', cofres: {} }, BLD_PUBLIC[b] || {}, (local.get('vestal-buildings')[b] || {}));
   const TPL_DEFAULT = {
     es: {
@@ -1192,7 +1192,7 @@
       if (/SERVICIO/.test(up)) { section = 'servicio'; return; }
       if (/^SUITES?/.test(up)) { section = 'suites'; pendingRoom = null; return; }
       if (section === 'puerta' || section === 'servicio') { o[section] = l; section = null; return; }
-      if (section === 'suites') { if (pendingRoom === null && /^\d{1,2}$/.test(l)) pendingRoom = l; else if (pendingRoom !== null) { o.cofres[pendingRoom] = l; pendingRoom = null; } }
+      if (section === 'suites') { if (pendingRoom === null && /^\d{1,2}$/.test(l)) pendingRoom = l; else if (pendingRoom !== null) { if (bld === 'Classic' && pendingRoom === '0') o.servicio = l; else o.cofres[pendingRoom] = l; pendingRoom = null; } }
     });
     return out;
   }
